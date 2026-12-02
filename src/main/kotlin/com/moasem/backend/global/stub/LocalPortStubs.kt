@@ -1,5 +1,6 @@
 package com.moasem.backend.global.stub
 
+import com.moasem.backend.domain.assistant.service.port.AssistantAiClient
 import com.moasem.backend.domain.event.service.port.ApprovedSpendingTotalProvider
 import com.moasem.backend.domain.event.service.port.GroupAccessProvider
 import com.moasem.backend.domain.event.service.port.PendingSpendingCountProvider
@@ -70,5 +71,12 @@ class LocalPortStubs {
     @ConditionalOnMissingBean(ReceiptOcrClient::class)
     fun stubReceiptOcrClient() = object : ReceiptOcrClient {
         override fun recognize(image: ByteArray, mimeType: String) = ReceiptOcrResult.EMPTY
+    }
+
+    /** 키가 없으면 도구를 부르지 않고 안내만 한다. 프론트는 화면 흐름만 확인할 수 있다. */
+    @Bean
+    @ConditionalOnMissingBean(AssistantAiClient::class)
+    fun stubAssistantAiClient() = AssistantAiClient { _, _, _, _, _ ->
+        "[임시] AI 비서가 아직 연결되지 않았습니다. GEMINI_API_KEY를 설정해 주세요."
     }
 }
