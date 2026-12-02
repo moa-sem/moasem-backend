@@ -1,5 +1,8 @@
 package com.moasem.backend.domain.spending.service
 
+import com.moasem.backend.global.realtime.BudgetChangeType
+import com.moasem.backend.global.realtime.BudgetChangedEvent
+import org.springframework.context.ApplicationEventPublisher
 import com.moasem.backend.domain.spending.dto.RejectSpendingRequest
 import com.moasem.backend.domain.spending.dto.SpendingDetailResponse
 import com.moasem.backend.domain.spending.entity.Spending
@@ -22,6 +25,7 @@ class SpendingApprovalService(
     private val spendingRepository: SpendingRepository,
     private val eventAccessProvider: EventAccessProvider,
     private val groupAccessProvider: GroupAccessProvider,
+    private val eventPublisher: ApplicationEventPublisher,
 ) {
 
     /**
@@ -36,6 +40,9 @@ class SpendingApprovalService(
 
         val spending = findForProcessing(eventId, spendingId)
         spending.approve(currentUserId)
+        eventPublisher.publishEvent(
+            BudgetChangedEvent(eventId, BudgetChangeType.SPENDING_APPROVED, spending.amount, spending.applicantUserId),
+        )
 
         return SpendingDetailResponse.from(spending)
     }
@@ -52,6 +59,9 @@ class SpendingApprovalService(
 
         val spending = findForProcessing(eventId, spendingId)
         spending.reject(currentUserId, request.reason)
+        eventPublisher.publishEvent(
+            BudgetChangedEvent(eventId, BudgetChangeType.SPENDING_REJECTED, spending.amount, spending.applicantUserId),
+        )
 
         return SpendingDetailResponse.from(spending)
     }

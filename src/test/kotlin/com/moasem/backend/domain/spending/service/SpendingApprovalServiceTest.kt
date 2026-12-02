@@ -32,7 +32,7 @@ class SpendingApprovalServiceTest {
 
     @BeforeEach
     fun setUp() {
-        approvalService = SpendingApprovalService(spendingRepository, eventAccessProvider, groupAccessProvider)
+        approvalService = SpendingApprovalService(spendingRepository, eventAccessProvider, groupAccessProvider, mockk(relaxed = true))
         every { eventAccessProvider.findAccessForUpdate(EVENT_ID) } returns EventAccess(EVENT_ID, GROUP_ID, true)
         every { groupAccessProvider.isOwner(GROUP_ID, OWNER_ID) } returns true
         every { groupAccessProvider.isOwner(GROUP_ID, MEMBER_ID) } returns false

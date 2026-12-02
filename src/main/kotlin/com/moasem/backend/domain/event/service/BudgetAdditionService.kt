@@ -1,5 +1,8 @@
 package com.moasem.backend.domain.event.service
 
+import com.moasem.backend.global.realtime.BudgetChangeType
+import com.moasem.backend.global.realtime.BudgetChangedEvent
+import org.springframework.context.ApplicationEventPublisher
 import com.moasem.backend.domain.event.dto.CreateBudgetAdditionRequest
 import com.moasem.backend.domain.event.entity.BudgetAddition
 import com.moasem.backend.domain.event.entity.EventStatus
@@ -16,6 +19,7 @@ class BudgetAdditionService(
     private val budgetAdditionRepository: BudgetAdditionRepository,
     private val eventRepository: EventRepository,
     private val groupAccessProvider: GroupAccessProvider,
+    private val eventPublisher: ApplicationEventPublisher,
 ) {
 
     @Transactional
@@ -28,13 +32,17 @@ class BudgetAdditionService(
         }
         validateRequest(request)
 
+        val persistedEventId = event.id ?: error("저장되지 않은 행사에는 추가 예산을 등록할 수 없습니다.")
         budgetAdditionRepository.save(
             BudgetAddition.create(
-                eventId = event.id ?: error("저장되지 않은 행사에는 추가 예산을 등록할 수 없습니다."),
+                eventId = persistedEventId,
                 amount = request.amount,
                 reason = request.reason,
                 createdBy = currentUserId,
             ),
+        )
+        eventPublisher.publishEvent(
+            BudgetChangedEvent(persistedEventId, BudgetChangeType.BUDGET_ADDED, request.amount, currentUserId),
         )
     }
 
