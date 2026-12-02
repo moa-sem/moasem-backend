@@ -30,7 +30,7 @@ class BudgetAdditionServiceTest {
 
     @BeforeEach
     fun setUp() {
-        budgetAdditionService = BudgetAdditionService(budgetAdditionRepository, eventRepository, groupAccessProvider)
+        budgetAdditionService = BudgetAdditionService(budgetAdditionRepository, eventRepository, groupAccessProvider, mockk(relaxed = true))
         every { groupAccessProvider.existsGroup(GROUP_ID) } returns true
         every { groupAccessProvider.isMember(GROUP_ID, OWNER_ID) } returns true
         every { groupAccessProvider.isOwner(GROUP_ID, OWNER_ID) } returns true

@@ -1,5 +1,8 @@
 package com.moasem.backend.domain.spending.service
 
+import com.moasem.backend.global.realtime.BudgetChangeType
+import com.moasem.backend.global.realtime.BudgetChangedEvent
+import org.springframework.context.ApplicationEventPublisher
 import com.moasem.backend.domain.spending.dto.CreateSpendingRequest
 import com.moasem.backend.domain.spending.dto.EvidenceUploadUrlRequest
 import com.moasem.backend.domain.spending.dto.EvidenceUploadUrlResponse
@@ -39,6 +42,7 @@ class SpendingService(
     private val privateFileStorage: PrivateFileStorage,
     private val userNameProvider: UserNameProvider,
     private val receiptOcrClient: ReceiptOcrClient,
+    private val eventPublisher: ApplicationEventPublisher,
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -129,7 +133,11 @@ class SpendingService(
             ),
         )
 
-        return SpendingDetailResponse.from(spendingRepository.save(spending))
+        val saved = spendingRepository.save(spending)
+        eventPublisher.publishEvent(
+            BudgetChangedEvent(eventId, BudgetChangeType.SPENDING_REQUESTED, saved.amount, currentUserId),
+        )
+        return SpendingDetailResponse.from(saved)
     }
 
     /**
@@ -166,6 +174,9 @@ class SpendingService(
                 mimeType = evidence.mimeType,
                 fileSize = evidence.fileSize,
             ),
+        )
+        eventPublisher.publishEvent(
+            BudgetChangedEvent(eventId, BudgetChangeType.SPENDING_UPDATED, spending.amount, currentUserId),
         )
 
         return SpendingDetailResponse.from(spending)

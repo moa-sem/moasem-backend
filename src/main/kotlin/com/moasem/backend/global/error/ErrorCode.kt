@@ -58,6 +58,9 @@ enum class ErrorCode(val status: HttpStatus, val message: String) {
     REPORT_GENERATING(HttpStatus.CONFLICT, "보고서를 생성하는 중입니다."),
     REPORT_NOT_DOWNLOADABLE(HttpStatus.CONFLICT, "아직 다운로드할 수 없는 보고서입니다."),
     REPORT_NOT_RETRYABLE(HttpStatus.CONFLICT, "재시도할 수 없는 상태입니다."),
+
+    // AI 비서
+    ASSISTANT_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AI 비서가 지금 응답할 수 없습니다. 잠시 후 다시 시도해주세요."),
     ;
 
     /** 클라이언트에 내려가는 코드. enum 이름과 항상 같다. */
