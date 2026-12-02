@@ -26,6 +26,7 @@ import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 
 /**
  * AI 회계 비서.
@@ -89,7 +90,7 @@ class AssistantService(
     private fun systemInstruction(events: List<EventListResponse>, currentEvent: EventListResponse?): String {
         val eventLines = events.joinToString("\n") {
             "- id=${it.eventId} \"${it.title}\" ${it.startAt.toLocalDate()}~${it.endAt.toLocalDate()} " +
-                "${if (it.status == EventStatus.ACTIVE) "진행중" else "마감"} 총예산 ${it.totalBudget}원 잔액 ${it.remainingBudget}원"
+                "${if (it.status == EventStatus.ACTIVE) "진행중" else "마감"} 총예산 ${won(it.totalBudget)} 잔액 ${won(it.remainingBudget)}"
         }.ifEmpty { "(행사 없음)" }
 
         return """
@@ -103,14 +104,42 @@ class AssistantService(
             규칙
             - 금액·건수는 반드시 도구로 조회한 값만 말한다. 추측하거나 계산을 지어내지 않는다.
             - "이번 행사"는 사용자가 보고 있는 행사, 없으면 가장 최근 행사다. 이름이 비슷하면 날짜로 구분한다.
-            - 비교 질문은 각 행사를 모두 조회한 뒤 차이를 원 단위로 말한다.
-            - 금액은 "32만 4천 원"처럼 읽기 쉽게 쓴다.
+            - 비교 질문은 각 행사를 모두 조회한 뒤 답한다.
             - 사용자가 지출을 등록·신청하려고 하면(예: "어제 다이소에서 비품 2만 3천 원") draft_spending을 호출하고,
               영수증 사진을 붙여 신청을 마쳐야 한다고 안내한다. 지출을 직접 저장하지는 못한다.
             - 앱 데이터와 무관한 질문에는 회계 비서라서 답하기 어렵다고 짧게 말한다.
-            - 마크다운(표, 제목, **굵게**, 목록 기호)을 쓰지 않는다. 앱이 평문으로 보여 주고, 차트 카드는 답변 아래에 따로 붙는다.
+
+            답변 형식
+            - 정보를 알려 주는 답변은 개조식으로 쓴다. 첫 줄은 한 문장 요약, 그 아래는 항목마다 줄을 바꿔 "• "로 시작한다.
+            - 항목은 "이름: 값" 꼴로 짧게 쓴다. 문장으로 늘이지 않는다.
+            - 비교 답변은 행사마다 한 줄씩 쓰고, 마지막 항목에 차이를 쓴다.
+            - 지출 초안 안내나 거절처럼 정보가 아닌 답변은 한두 문장으로 쓴다.
+            - 마크다운(표, 제목, **굵게**, "-"나 "*" 목록)을 쓰지 않는다. 목록 기호는 "• "만 쓴다.
+              차트 카드는 답변 아래에 앱이 따로 붙인다.
+
+            금액 표기 (반드시 지킨다)
+            - 금액은 아라비아 숫자, 천 단위 쉼표, "원"으로만 쓴다. 예: 324,000원 / 5,000원 / 1,250,000원
+            - "32만 4천 원", "삼십이만 원", "약 30만 원", "30만원대"처럼 만·천 단위, 한글 수사, 어림값은 절대 쓰지 않는다.
+              도구가 준 값을 반올림하지 말고 그대로 쓴다.
+            - 잔액이 음수면 "잔액: -12,000원"이 아니라 "초과: 12,000원"으로 쓴다.
+            - 건수도 숫자로 쓴다. 예: 3건
+
+            답변 예시
+            겨울 MT 예산 현황입니다.
+            • 총예산: 500,000원
+            • 사용: 173,000원
+            • 잔액: 327,000원
+            • 승인 대기: 2건
+
+            겨울 MT가 가을 MT보다 52,000원 더 썼습니다.
+            • 겨울 MT: 324,000원
+            • 가을 MT: 272,000원
+            • 차이: 52,000원
         """.trimIndent()
     }
+
+    /** 모델이 프롬프트의 표기를 그대로 따라 쓰므로, 여기서도 답변에 요구하는 금액 표기를 쓴다. */
+    private fun won(amount: Long) = String.format(Locale.US, "%,d원", amount)
 
     /**
      * 한 번의 대화 요청 동안 도구 실행과 카드 수집을 맡는다.
