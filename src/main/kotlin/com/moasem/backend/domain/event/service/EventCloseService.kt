@@ -1,5 +1,8 @@
 package com.moasem.backend.domain.event.service
 
+import com.moasem.backend.global.realtime.BudgetChangeType
+import com.moasem.backend.global.realtime.BudgetChangedEvent
+import org.springframework.context.ApplicationEventPublisher
 import com.moasem.backend.domain.event.dto.EventCloseResponse
 import com.moasem.backend.domain.event.entity.EventStatus
 import com.moasem.backend.domain.event.repository.BudgetAdditionRepository
@@ -28,6 +31,7 @@ class EventCloseService(
     private val approvedSpendingTotalProvider: ApprovedSpendingTotalProvider,
     private val eventCloseDistributionCalculator: EventCloseDistributionCalculator,
     private val eventSettlementSnapshotRecorder: EventSettlementSnapshotRecorder,
+    private val eventPublisher: ApplicationEventPublisher,
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -74,6 +78,7 @@ class EventCloseService(
             ),
         )
         requestReportGenerationAfterCommit(persistedEventId)
+        eventPublisher.publishEvent(BudgetChangedEvent(persistedEventId, BudgetChangeType.EVENT_CLOSED))
 
         return EventCloseResponse(
             eventId = persistedEventId,

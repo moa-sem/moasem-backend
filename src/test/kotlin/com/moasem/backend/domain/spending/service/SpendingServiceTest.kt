@@ -54,6 +54,7 @@ class SpendingServiceTest {
             fileStorage,
             userNameProvider,
             receiptOcrClient,
+            mockk(relaxed = true),
         )
         every { userNameProvider.findNames(any()) } returns mapOf(MEMBER_ID to "김소담")
         every { eventAccessProvider.findAccess(EVENT_ID) } returns activeEvent()

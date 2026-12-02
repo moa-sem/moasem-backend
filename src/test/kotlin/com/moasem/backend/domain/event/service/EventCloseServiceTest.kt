@@ -49,6 +49,7 @@ class EventCloseServiceTest {
             approvedSpendingTotalProvider,
             EventCloseDistributionCalculator(),
             eventSettlementSnapshotRecorder,
+            mockk(relaxed = true),
         )
         TransactionSynchronizationManager.initSynchronization()
         every { groupAccessProvider.existsGroup(GROUP_ID) } returns true

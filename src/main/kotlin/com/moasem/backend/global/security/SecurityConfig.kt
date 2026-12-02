@@ -1,5 +1,6 @@
 package com.moasem.backend.global.security
 
+import jakarta.servlet.DispatcherType
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.env.Environment
@@ -37,6 +38,9 @@ class SecurityConfig(
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .authorizeHttpRequests { registry ->
                 registry
+                    // SSE(예산 스트림)는 응답을 비동기로 이어 쓴다. 그때의 재디스패치에는 JWT 필터가 다시 돌지 않아
+                    // 인증 정보가 없다. 최초 요청에서 이미 인가를 통과했으므로 재디스패치는 통과시킨다.
+                    .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                     .requestMatchers(*publicPaths()).permitAll()
                     .anyRequest().authenticated()
             }
