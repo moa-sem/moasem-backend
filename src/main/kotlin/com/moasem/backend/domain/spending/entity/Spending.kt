@@ -24,6 +24,7 @@ import java.time.LocalTime
  * 신청자가 수정할 수 있다. 승인·반려는 한 번만 가능하고 되돌릴 수 없다.
  *
  * 증빙 이미지는 비공개 저장소에 두고 여기에는 접근 키([evidenceStorageKey])만 보관한다.
+ * 증빙은 선택이다. 영수증이 없는 지출도 있어서, 없으면 증빙 네 값이 모두 비어 있다.
  */
 @Entity
 @Table(name = "spendings")
@@ -37,7 +38,7 @@ class Spending protected constructor(
     reason: String,
     tag: SpendingTag,
     otherDetail: String?,
-    evidence: Evidence,
+    evidence: Evidence?,
     place: Place?,
     spentTime: LocalTime?,
 ) {
@@ -93,20 +94,20 @@ class Spending protected constructor(
         }
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "evidence_type", nullable = false, length = 20)
-    var evidenceType: EvidenceType = evidence.type
+    @Column(name = "evidence_type", length = 20)
+    var evidenceType: EvidenceType? = evidence?.type
         protected set
 
-    @Column(name = "evidence_storage_key", nullable = false, columnDefinition = "text")
-    var evidenceStorageKey: String = evidence.storageKey
+    @Column(name = "evidence_storage_key", columnDefinition = "text")
+    var evidenceStorageKey: String? = evidence?.storageKey
         protected set
 
-    @Column(name = "evidence_mime_type", nullable = false, length = 50)
-    var evidenceMimeType: String = evidence.mimeType
+    @Column(name = "evidence_mime_type", length = 50)
+    var evidenceMimeType: String? = evidence?.mimeType
         protected set
 
     @Column(name = "evidence_file_size")
-    var evidenceFileSize: Long? = evidence.fileSize
+    var evidenceFileSize: Long? = evidence?.fileSize
         protected set
 
     @Enumerated(EnumType.STRING)
@@ -140,7 +141,7 @@ class Spending protected constructor(
     fun isApplicant(userId: Long): Boolean = applicantUserId == userId
 
     /**
-     * 신청 내용을 수정한다. 증빙까지 통째로 갈아끼운다.
+     * 신청 내용을 수정한다. 증빙까지 통째로 갈아끼운다. 증빙을 비우면 지운다.
      *
      * 이미 처리된 건을 고치면 승인 근거가 사라지므로 PENDING일 때만 허용한다.
      */
@@ -150,7 +151,7 @@ class Spending protected constructor(
         reason: String,
         tag: SpendingTag,
         otherDetail: String?,
-        evidence: Evidence,
+        evidence: Evidence?,
         place: Place? = null,
         spentTime: LocalTime? = null,
     ) {
@@ -162,10 +163,10 @@ class Spending protected constructor(
         this.reason = reason.trim()
         this.tag = tag
         this.otherDetail = normalizeOtherDetail(tag, otherDetail)
-        this.evidenceType = evidence.type
-        this.evidenceStorageKey = evidence.storageKey
-        this.evidenceMimeType = evidence.mimeType
-        this.evidenceFileSize = evidence.fileSize
+        this.evidenceType = evidence?.type
+        this.evidenceStorageKey = evidence?.storageKey
+        this.evidenceMimeType = evidence?.mimeType
+        this.evidenceFileSize = evidence?.fileSize
         this.placeName = place?.name
         this.latitude = place?.latitude
         this.longitude = place?.longitude
@@ -249,7 +250,7 @@ class Spending protected constructor(
             reason: String,
             tag: SpendingTag,
             otherDetail: String?,
-            evidence: Evidence,
+            evidence: Evidence?,
             place: Place? = null,
             spentTime: LocalTime? = null,
         ): Spending {

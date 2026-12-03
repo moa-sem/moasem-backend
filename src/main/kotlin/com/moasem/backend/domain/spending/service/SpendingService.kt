@@ -4,6 +4,7 @@ import com.moasem.backend.global.realtime.BudgetChangeType
 import com.moasem.backend.global.realtime.BudgetChangedEvent
 import org.springframework.context.ApplicationEventPublisher
 import com.moasem.backend.domain.spending.dto.CreateSpendingRequest
+import com.moasem.backend.domain.spending.dto.EvidenceRequest
 import com.moasem.backend.domain.spending.dto.EvidenceUploadUrlRequest
 import com.moasem.backend.domain.spending.dto.EvidenceUploadUrlResponse
 import com.moasem.backend.domain.spending.dto.EvidenceDownloadUrlResponse
@@ -151,8 +152,7 @@ class SpendingService(
     ): SpendingDetailResponse {
         validateApplicableForUpdate(eventId, currentUserId)
 
-        val evidence = requireNotNull(request.evidence) { "증빙 정보는 필수입니다." }
-        validateEvidenceKeyOwnership(evidence.storageKey, eventId, currentUserId)
+        val evidence = request.evidence?.let { toEvidence(it, eventId, currentUserId) }
 
         val spending = Spending.create(
             eventId = eventId,
@@ -162,12 +162,7 @@ class SpendingService(
             reason = request.reason,
             tag = requireNotNull(request.tag) { "지출 태그는 필수입니다." },
             otherDetail = request.otherDetail,
-            evidence = Spending.Evidence(
-                type = requireNotNull(evidence.type) { "증빙 종류는 필수입니다." },
-                storageKey = evidence.storageKey,
-                mimeType = evidence.mimeType,
-                fileSize = evidence.fileSize,
-            ),
+            evidence = evidence,
             place = request.place?.toPlace(),
             spentTime = request.spentTime,
         )
@@ -198,8 +193,7 @@ class SpendingService(
         val spending = findSpendingOfForUpdate(eventId, spendingId)
         if (!spending.isApplicant(currentUserId)) throw BusinessException(ErrorCode.NOT_SPENDING_APPLICANT)
 
-        val evidence = requireNotNull(request.evidence) { "증빙 정보는 필수입니다." }
-        validateEvidenceKeyOwnership(evidence.storageKey, eventId, currentUserId)
+        val evidence = request.evidence?.let { toEvidence(it, eventId, currentUserId) }
 
         spending.update(
             amount = request.amount,
@@ -207,12 +201,7 @@ class SpendingService(
             reason = request.reason,
             tag = requireNotNull(request.tag) { "지출 태그는 필수입니다." },
             otherDetail = request.otherDetail,
-            evidence = Spending.Evidence(
-                type = requireNotNull(evidence.type) { "증빙 종류는 필수입니다." },
-                storageKey = evidence.storageKey,
-                mimeType = evidence.mimeType,
-                fileSize = evidence.fileSize,
-            ),
+            evidence = evidence,
             place = request.place?.toPlace(),
             spentTime = request.spentTime,
         )
@@ -265,7 +254,9 @@ class SpendingService(
         findAccessibleEvent(eventId, currentUserId)
 
         val spending = findSpendingOf(eventId, spendingId)
-        val downloadUrl = privateFileStorage.issueDownloadUrl(spending.evidenceStorageKey, DOWNLOAD_URL_EXPIRY)
+        val storageKey = spending.evidenceStorageKey
+            ?: throw BusinessException(ErrorCode.EVIDENCE_FILE_NOT_FOUND, "증빙 없이 신청된 지출입니다.")
+        val downloadUrl = privateFileStorage.issueDownloadUrl(storageKey, DOWNLOAD_URL_EXPIRY)
 
         return EvidenceDownloadUrlResponse(
             downloadUrl = downloadUrl,
@@ -328,6 +319,16 @@ class SpendingService(
     private fun findSpendingOfForUpdate(eventId: Long, spendingId: Long): Spending =
         spendingRepository.findWithLockByIdAndEventId(spendingId, eventId)
             ?: throw BusinessException(ErrorCode.SPENDING_NOT_FOUND)
+
+    private fun toEvidence(request: EvidenceRequest, eventId: Long, userId: Long): Spending.Evidence {
+        validateEvidenceKeyOwnership(request.storageKey, eventId, userId)
+        return Spending.Evidence(
+            type = requireNotNull(request.type) { "증빙 종류는 필수입니다." },
+            storageKey = request.storageKey,
+            mimeType = request.mimeType,
+            fileSize = request.fileSize,
+        )
+    }
 
     /**
      * 신청에 실린 저장 키가 본인이 이 행사에서 발급받은 것인지 확인한다.

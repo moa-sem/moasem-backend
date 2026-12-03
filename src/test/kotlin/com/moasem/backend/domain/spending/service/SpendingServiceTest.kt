@@ -547,6 +547,39 @@ class SpendingServiceTest {
     }
 
     @Nested
+    @DisplayName("증빙 없는 지출")
+    inner class WithoutEvidence {
+
+        @Test
+        fun `영수증 없이도 신청할 수 있다`() {
+            val saved = captureSaved()
+
+            val response = spendingService.createSpending(EVENT_ID, MEMBER_ID, createRequest().copy(evidence = null))
+
+            assertThat(saved.captured.evidenceStorageKey).isNull()
+            assertThat(response.evidenceType).isNull()
+        }
+
+        @Test
+        fun `증빙 조회 URL은 발급하지 않는다`() {
+            val spending = Spending.create(
+                eventId = EVENT_ID,
+                applicantUserId = MEMBER_ID,
+                amount = 5_000L,
+                spentOn = LocalDate.of(2026, 8, 20),
+                reason = "현금 결제",
+                tag = SpendingTag.MEAL,
+                otherDetail = null,
+                evidence = null,
+            )
+            every { spendingRepository.findByIdAndEventId(SPENDING_ID, EVENT_ID) } returns spending
+
+            assertThatThrownBy { spendingService.issueEvidenceDownloadUrl(EVENT_ID, SPENDING_ID, MEMBER_ID) }
+                .hasErrorCode(ErrorCode.EVIDENCE_FILE_NOT_FOUND)
+        }
+    }
+
+    @Nested
     @DisplayName("지출 동선")
     inner class Route {
 

@@ -34,10 +34,9 @@ data class CreateSpendingRequest(
     @field:Size(max = OTHER_DETAIL_MAX_LENGTH, message = "기타 상세는 200자 이하여야 합니다.")
     @field:Schema(description = "기타 상세 (tag가 OTHER일 때 필수)", example = "축하 화환 구입")
     val otherDetail: String? = null,
-    @field:NotNull(message = "증빙 정보는 필수입니다.")
     @field:Valid
-    @field:Schema(description = "증빙 정보")
-    val evidence: EvidenceRequest?,
+    @field:Schema(description = "증빙 정보. 영수증이 없으면 생략한다.")
+    val evidence: EvidenceRequest? = null,
     @field:Valid
     @field:Schema(description = "지출 장소. 장소 검색 결과에서 고른 값을 그대로 보낸다. 없으면 지도에 표시되지 않는다.")
     val place: PlaceRequest? = null,

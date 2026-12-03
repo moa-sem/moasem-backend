@@ -26,7 +26,8 @@ data class SpendingDetailResponse(
     val otherDetail: String?,
     @field:Schema(nullable = true)
     val place: PlaceResponse?,
-    val evidenceType: EvidenceType,
+    @field:Schema(description = "증빙 종류. 증빙 없이 신청했으면 null", nullable = true)
+    val evidenceType: EvidenceType?,
     val status: SpendingStatus,
     val processedByUserId: Long?,
     val rejectionReason: String?,
