@@ -30,6 +30,11 @@ class GeminiReceiptOcrClientTest {
     }
 
     @Test
+    fun `온라인 결제 여부를 읽는다`() {
+        assertThat(client.parse("""{"merchantName":"쿠팡","online":true}""").online).isTrue()
+    }
+
+    @Test
     fun `형식이 어긋난 필드만 비우고 나머지는 살린다`() {
         val result = client.parse(
             """{"amount":-1,"spentOn":"2026/08/20","merchantName":"  ","tag":"FOOD"}""",

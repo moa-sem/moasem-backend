@@ -122,6 +122,14 @@ data class PlaceSearchResponse(
     }
 }
 
+@Schema(description = "행사 지출 동선")
+data class SpendingRouteResponse(
+    @field:Schema(description = "장소가 있는 지출. 결제 순서대로 이어 지도에 그린다.")
+    val points: List<SpendingRoutePointResponse>,
+    @field:Schema(description = "장소가 없는 지출(온라인 결제 등). 지도 밖에 목록으로만 보여 준다.")
+    val unplaced: List<SpendingRoutePointResponse>,
+)
+
 @Schema(description = "지출 동선의 한 지점. 시간순으로 이어 지도에 그린다.")
 data class SpendingRoutePointResponse(
     val spendingId: Long,
@@ -134,10 +142,11 @@ data class SpendingRoutePointResponse(
     val reason: String,
     val tagLabel: String,
     val status: SpendingStatus,
-    val place: PlaceResponse,
+    @field:Schema(description = "unplaced 목록에서는 null", nullable = true)
+    val place: PlaceResponse?,
 ) {
     companion object {
-        fun from(spending: Spending, place: Spending.Place, applicantName: String?) = SpendingRoutePointResponse(
+        fun from(spending: Spending, applicantName: String?) = SpendingRoutePointResponse(
             spendingId = spending.requireId(),
             applicantName = applicantName ?: SpendingListResponse.UNKNOWN_APPLICANT_NAME,
             amount = spending.amount,
@@ -146,7 +155,7 @@ data class SpendingRoutePointResponse(
             reason = spending.reason,
             tagLabel = spending.tag.label,
             status = spending.status,
-            place = PlaceResponse.from(place),
+            place = spending.place?.let(PlaceResponse::from),
         )
     }
 }

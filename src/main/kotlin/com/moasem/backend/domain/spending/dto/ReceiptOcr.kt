@@ -26,6 +26,8 @@ data class ReceiptOcrResponse(
     val merchantName: String?,
     @field:Schema(description = "추천 지출 태그", example = "MEAL", nullable = true)
     val tag: SpendingTag?,
+    @field:Schema(description = "온라인 결제 여부(쿠팡·배달앱 등). true면 장소를 검색하지 않는다.", nullable = true)
+    val online: Boolean?,
 ) {
     companion object {
         fun from(result: ReceiptOcrResult) = ReceiptOcrResponse(
@@ -34,6 +36,7 @@ data class ReceiptOcrResponse(
             spentTime = result.spentTime,
             merchantName = result.merchantName,
             tag = result.tag,
+            online = result.online,
         )
     }
 }

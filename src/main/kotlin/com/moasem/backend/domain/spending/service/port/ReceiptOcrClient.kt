@@ -25,6 +25,8 @@ data class ReceiptOcrResult(
     val merchantName: String?,
     val tag: SpendingTag?,
     val spentTime: LocalTime? = null,
+    /** 쿠팡·배달앱처럼 매장에 가지 않은 결제. 상호명으로 장소를 찾으면 본사·물류센터가 찍히므로 앱이 검색하지 않는다. */
+    val online: Boolean? = null,
 ) {
     companion object {
         val EMPTY = ReceiptOcrResult(amount = null, spentOn = null, merchantName = null, tag = null)

@@ -14,6 +14,7 @@ import com.moasem.backend.domain.spending.dto.ReceiptOcrResponse
 import com.moasem.backend.domain.spending.dto.SpendingDetailResponse
 import com.moasem.backend.domain.spending.dto.SpendingListResponse
 import com.moasem.backend.domain.spending.dto.SpendingRoutePointResponse
+import com.moasem.backend.domain.spending.dto.SpendingRouteResponse
 import com.moasem.backend.domain.spending.dto.UpdateSpendingRequest
 import com.moasem.backend.domain.spending.entity.Spending
 import com.moasem.backend.domain.spending.entity.SpendingStatus
@@ -127,20 +128,23 @@ class SpendingService(
     }
 
     /**
-     * 행사 지출 동선. 장소가 있는 지출을 결제 순서대로 돌려준다.
+     * 행사 지출 동선. 장소가 있는 지출은 지도용으로, 없는 지출(온라인 결제 등)은 따로 나눠 준다.
      *
-     * 반려 건은 실제로 쓰지 않은 돈일 수 있어 뺀다. 결제 시각을 모르는 건은 그날의 맨 뒤에
-     * 신청 순서대로 둔다. 한 행사의 지출은 수십 건이라 페이지 없이 전부 준다.
+     * 둘 다 결제 순서대로다. 반려 건은 실제로 쓰지 않은 돈일 수 있어 뺀다. 결제 시각을 모르는 건은
+     * 그날의 맨 뒤에 신청 순서대로 둔다. 한 행사의 지출은 수십 건이라 페이지 없이 전부 준다.
      */
     @Transactional(readOnly = true)
-    fun getRoute(eventId: Long, currentUserId: Long): List<SpendingRoutePointResponse> {
+    fun getRoute(eventId: Long, currentUserId: Long): SpendingRouteResponse {
         findAccessibleEvent(eventId, currentUserId)
 
         val spendings = spendingRepository.findAllByEventIdAndStatusNot(eventId, SpendingStatus.REJECTED)
-            .filter { it.place != null }
             .sortedWith(compareBy<Spending> { it.spentOn }.thenBy(nullsLast()) { it.spentTime }.thenBy { it.id })
         val names = userNameProvider.findNames(spendings.map { it.applicantUserId })
-        return spendings.map { SpendingRoutePointResponse.from(it, it.place!!, names[it.applicantUserId]) }
+        val (placed, unplaced) = spendings.partition { it.place != null }
+        return SpendingRouteResponse(
+            points = placed.map { SpendingRoutePointResponse.from(it, names[it.applicantUserId]) },
+            unplaced = unplaced.map { SpendingRoutePointResponse.from(it, names[it.applicantUserId]) },
+        )
     }
 
     /** 지출을 신청한다. 항상 PENDING으로 시작하며 모임장이 처리하기 전까지 예산에 반영되지 않는다. */

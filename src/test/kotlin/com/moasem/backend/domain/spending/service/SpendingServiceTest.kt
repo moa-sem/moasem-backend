@@ -598,7 +598,7 @@ class SpendingServiceTest {
         }
 
         @Test
-        fun `결제일, 결제 시각, 신청 순으로 잇고 장소 없는 건은 뺀다`() {
+        fun `결제일, 결제 시각, 신청 순으로 잇고 장소 없는 건은 따로 나눈다`() {
             val day1 = LocalDate.of(2026, 8, 20)
             val day2 = LocalDate.of(2026, 8, 21)
             every { spendingRepository.findAllByEventIdAndStatusNot(EVENT_ID, SpendingStatus.REJECTED) } returns listOf(
@@ -612,8 +612,10 @@ class SpendingServiceTest {
 
             val route = spendingService.getRoute(EVENT_ID, MEMBER_ID)
 
-            assertThat(route.map { it.spendingId }).containsExactly(4L, 3L, 2L, 6L, 1L)
-            assertThat(route.first().applicantName).isEqualTo("김소담")
+            assertThat(route.points.map { it.spendingId }).containsExactly(4L, 3L, 2L, 6L, 1L)
+            assertThat(route.points.first().applicantName).isEqualTo("김소담")
+            assertThat(route.unplaced.map { it.spendingId }).containsExactly(5L)
+            assertThat(route.unplaced.single().place).isNull()
         }
 
         @Test

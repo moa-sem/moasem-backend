@@ -73,6 +73,7 @@ class GeminiReceiptOcrClient(
             merchantName = raw.merchantName?.trim()?.takeIf { it.isNotBlank() },
             tag = raw.tag?.let { name -> SpendingTag.entries.find { it.name == name } },
             spentTime = raw.spentTime?.let { runCatching { LocalTime.parse(it) }.getOrNull() },
+            online = raw.online,
         )
     }
 
@@ -82,6 +83,7 @@ class GeminiReceiptOcrClient(
         val spentTime: String? = null,
         val merchantName: String? = null,
         val tag: String? = null,
+        val online: Boolean? = null,
     )
 
     private fun requestBody(image: ByteArray, mimeType: String) = mapOf(
@@ -113,6 +115,7 @@ class GeminiReceiptOcrClient(
             - spentTime: 결제 시각. 24시간제 HH:mm.
             - merchantName: 상호명.
             - tag: 지출 분류. $TAG_GUIDE 중 하나.
+            - online: 온라인 쇼핑몰·배달앱·앱 결제처럼 매장에 직접 가지 않은 결제면 true, 매장 영수증이면 false.
             이미지에서 확실히 읽을 수 없는 값은 추측하지 말고 null로 둬라.
             영수증이 아니면 모든 값을 null로 둬라.
         """.trimIndent()
@@ -125,6 +128,7 @@ class GeminiReceiptOcrClient(
                 "spentTime" to mapOf("type" to "STRING", "nullable" to true),
                 "merchantName" to mapOf("type" to "STRING", "nullable" to true),
                 "tag" to mapOf("type" to "STRING", "nullable" to true, "enum" to SpendingTag.entries.map { it.name }),
+                "online" to mapOf("type" to "BOOLEAN", "nullable" to true),
             ),
         )
     }

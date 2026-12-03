@@ -10,7 +10,7 @@ import com.moasem.backend.domain.spending.dto.ReceiptOcrResponse
 import com.moasem.backend.domain.spending.dto.RejectSpendingRequest
 import com.moasem.backend.domain.spending.dto.SpendingDetailResponse
 import com.moasem.backend.domain.spending.dto.SpendingListResponse
-import com.moasem.backend.domain.spending.dto.SpendingRoutePointResponse
+import com.moasem.backend.domain.spending.dto.SpendingRouteResponse
 import com.moasem.backend.domain.spending.dto.UpdateSpendingRequest
 import com.moasem.backend.domain.spending.entity.SpendingStatus
 import com.moasem.backend.domain.spending.service.SpendingApprovalService
@@ -78,7 +78,7 @@ class SpendingController(
     override fun getRoute(
         @PathVariable eventId: Long,
         @AuthenticationPrincipal currentUserId: Long,
-    ): ApiResponse<List<SpendingRoutePointResponse>> =
+    ): ApiResponse<SpendingRouteResponse> =
         ApiResponse.success(spendingService.getRoute(eventId, currentUserId))
 
     /** 리소스를 만드는 요청이라 201과 Location을 돌려준다. */

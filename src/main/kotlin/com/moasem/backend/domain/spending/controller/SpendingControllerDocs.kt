@@ -10,7 +10,7 @@ import com.moasem.backend.domain.spending.dto.ReceiptOcrResponse
 import com.moasem.backend.domain.spending.dto.RejectSpendingRequest
 import com.moasem.backend.domain.spending.dto.SpendingDetailResponse
 import com.moasem.backend.domain.spending.dto.SpendingListResponse
-import com.moasem.backend.domain.spending.dto.SpendingRoutePointResponse
+import com.moasem.backend.domain.spending.dto.SpendingRouteResponse
 import com.moasem.backend.domain.spending.dto.UpdateSpendingRequest
 import com.moasem.backend.domain.spending.entity.SpendingStatus
 import com.moasem.backend.global.response.ApiResponse
@@ -293,8 +293,9 @@ interface SpendingControllerDocs {
     @Operation(
         summary = "행사 지출 동선",
         description = """
-            장소가 있는 지출을 결제 순서(결제일 → 결제 시각 → 신청 순)로 돌려준다. 반려 건은 뺀다.
-            앱은 이 순서대로 지도에 핀을 찍고 선으로 잇는다.
+            지출을 결제 순서(결제일 → 결제 시각 → 신청 순)로 돌려준다. 반려 건은 뺀다.
+            `points`는 장소가 있는 지출로, 앱이 이 순서대로 지도에 핀을 찍고 선으로 잇는다.
+            `unplaced`는 장소가 없는 지출(온라인 결제 등)로, 지도 밖에 목록으로만 보여 준다.
         """,
     )
     @ApiResponses(
@@ -305,5 +306,5 @@ interface SpendingControllerDocs {
     fun getRoute(
         @Parameter(description = "행사 ID", example = "1") eventId: Long,
         @Parameter(hidden = true) currentUserId: Long,
-    ): ApiResponse<List<SpendingRoutePointResponse>>
+    ): ApiResponse<SpendingRouteResponse>
 }
