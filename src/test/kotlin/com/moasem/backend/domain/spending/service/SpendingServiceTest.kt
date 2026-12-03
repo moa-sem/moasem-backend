@@ -2,6 +2,7 @@ package com.moasem.backend.domain.spending.service
 
 import com.moasem.backend.domain.spending.dto.CreateSpendingRequest
 import com.moasem.backend.domain.spending.dto.EvidenceRequest
+import com.moasem.backend.domain.spending.dto.PlaceRequest
 import com.moasem.backend.domain.spending.dto.EvidenceUploadUrlRequest
 import com.moasem.backend.domain.spending.dto.ReceiptOcrRequest
 import com.moasem.backend.domain.spending.dto.UpdateSpendingRequest
@@ -13,6 +14,7 @@ import com.moasem.backend.domain.spending.repository.SpendingRepository
 import com.moasem.backend.domain.spending.service.port.EventAccess
 import com.moasem.backend.domain.spending.service.port.EventAccessProvider
 import com.moasem.backend.domain.spending.service.port.GroupAccessProvider
+import com.moasem.backend.domain.spending.service.port.PlaceSearchClient
 import com.moasem.backend.domain.spending.service.port.ReceiptOcrClient
 import com.moasem.backend.domain.spending.service.port.ReceiptOcrResult
 import com.moasem.backend.domain.spending.service.port.UserNameProvider
@@ -34,6 +36,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import java.time.LocalDate
+import java.time.LocalTime
 
 class SpendingServiceTest {
 
@@ -43,6 +46,7 @@ class SpendingServiceTest {
     private val fileStorage = FakePrivateFileStorage()
     private val userNameProvider = mockk<UserNameProvider>()
     private val receiptOcrClient = mockk<ReceiptOcrClient>()
+    private val placeSearchClient = mockk<PlaceSearchClient>()
     private lateinit var spendingService: SpendingService
 
     @BeforeEach
@@ -54,6 +58,7 @@ class SpendingServiceTest {
             fileStorage,
             userNameProvider,
             receiptOcrClient,
+            placeSearchClient,
             mockk(relaxed = true),
         )
         every { userNameProvider.findNames(any()) } returns mapOf(MEMBER_ID to "김소담")
@@ -539,6 +544,77 @@ class SpendingServiceTest {
 
             assertThat(fileStorage.issuedDownloadKeys).isEmpty()
         }
+    }
+
+    @Nested
+    @DisplayName("지출 동선")
+    inner class Route {
+
+        @Test
+        fun `신청한 장소와 결제 시각을 저장한다`() {
+            val saved = captureSaved()
+
+            spendingService.createSpending(
+                EVENT_ID,
+                MEMBER_ID,
+                createRequest().copy(place = PlaceRequest(" 김밥천국 ", 37.5, 127.0), spentTime = LocalTime.of(13, 20)),
+            )
+
+            assertThat(saved.captured.place).isEqualTo(Spending.Place("김밥천국", 37.5, 127.0))
+            assertThat(saved.captured.spentTime).isEqualTo(LocalTime.of(13, 20))
+        }
+
+        @Test
+        fun `결제일, 결제 시각, 신청 순으로 잇고 장소 없는 건은 뺀다`() {
+            val day1 = LocalDate.of(2026, 8, 20)
+            val day2 = LocalDate.of(2026, 8, 21)
+            every { spendingRepository.findAllByEventIdAndStatusNot(EVENT_ID, SpendingStatus.REJECTED) } returns listOf(
+                routeSpending(id = 1, spentOn = day2, time = LocalTime.of(9, 0)),
+                routeSpending(id = 2, spentOn = day1, time = null),
+                routeSpending(id = 3, spentOn = day1, time = LocalTime.of(18, 0)),
+                routeSpending(id = 4, spentOn = day1, time = LocalTime.of(12, 0)),
+                routeSpending(id = 5, spentOn = day1, time = null, hasPlace = false),
+                routeSpending(id = 6, spentOn = day1, time = null),
+            )
+
+            val route = spendingService.getRoute(EVENT_ID, MEMBER_ID)
+
+            assertThat(route.map { it.spendingId }).containsExactly(4L, 3L, 2L, 6L, 1L)
+            assertThat(route.first().applicantName).isEqualTo("김소담")
+        }
+
+        @Test
+        fun `장소 검색이 실패하면 빈 목록을 준다`() {
+            every { placeSearchClient.search(any()) } throws RuntimeException("timeout")
+
+            assertThat(spendingService.searchPlaces(EVENT_ID, MEMBER_ID, "다이소")).isEmpty()
+        }
+
+        @Test
+        fun `모임 구성원이 아니면 동선을 볼 수 없다`() {
+            every { groupAccessProvider.isMember(GROUP_ID, OUTSIDER_ID) } returns false
+
+            assertThatThrownBy { spendingService.getRoute(EVENT_ID, OUTSIDER_ID) }
+                .hasErrorCode(ErrorCode.NOT_GROUP_MEMBER)
+        }
+
+        private fun routeSpending(id: Long, spentOn: LocalDate, time: LocalTime?, hasPlace: Boolean = true) =
+            Spending.create(
+                eventId = EVENT_ID,
+                applicantUserId = MEMBER_ID,
+                amount = 10_000L,
+                spentOn = spentOn,
+                reason = "지출 $id",
+                tag = SpendingTag.MEAL,
+                otherDetail = null,
+                evidence = Spending.Evidence(EvidenceType.RECEIPT, evidenceKey(MEMBER_ID), "image/jpeg", 204_800L),
+                place = if (hasPlace) Spending.Place("장소 $id", 37.5, 127.0) else null,
+                spentTime = time,
+            ).also { spending ->
+                val idField = Spending::class.java.getDeclaredField("id")
+                idField.isAccessible = true
+                idField.set(spending, id)
+            }
     }
 
     private fun savedSpending(processed: Boolean = false): Spending =

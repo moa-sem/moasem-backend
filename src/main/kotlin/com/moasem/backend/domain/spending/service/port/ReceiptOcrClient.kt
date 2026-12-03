@@ -2,6 +2,7 @@ package com.moasem.backend.domain.spending.service.port
 
 import com.moasem.backend.domain.spending.entity.SpendingTag
 import java.time.LocalDate
+import java.time.LocalTime
 
 /**
  * 영수증 이미지에서 지출 신청 폼에 채울 값을 뽑는다.
@@ -23,6 +24,7 @@ data class ReceiptOcrResult(
     val spentOn: LocalDate?,
     val merchantName: String?,
     val tag: SpendingTag?,
+    val spentTime: LocalTime? = null,
 ) {
     companion object {
         val EMPTY = ReceiptOcrResult(amount = null, spentOn = null, merchantName = null, tag = null)

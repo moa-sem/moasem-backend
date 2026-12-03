@@ -282,6 +282,8 @@ class SpendingControllerTest {
         tag = SpendingTag.MEAL,
         tagLabel = SpendingTag.MEAL.label,
         otherDetail = null,
+        spentTime = null,
+        place = null,
         evidenceType = EvidenceType.RECEIPT,
         status = status,
         processedByUserId = processedByUserId,

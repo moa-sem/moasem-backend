@@ -15,6 +15,7 @@ import org.hibernate.annotations.CreationTimestamp
 import org.hibernate.annotations.UpdateTimestamp
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 
 /**
  * 행사 참가자가 올린 지출 신청 한 건.
@@ -37,6 +38,8 @@ class Spending protected constructor(
     tag: SpendingTag,
     otherDetail: String?,
     evidence: Evidence,
+    place: Place?,
+    spentTime: LocalTime?,
 ) {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -64,6 +67,30 @@ class Spending protected constructor(
     @Column(name = "other_detail", columnDefinition = "text")
     var otherDetail: String? = otherDetail
         protected set
+
+    /** 결제 시각. 영수증에서 읽지 못하면 비어 있고, 동선 정렬은 신청 순서로 대신한다. */
+    @Column(name = "spent_time")
+    var spentTime: LocalTime? = spentTime
+        protected set
+
+    @Column(name = "place_name", columnDefinition = "text")
+    var placeName: String? = place?.name
+        protected set
+
+    @Column(name = "latitude")
+    var latitude: Double? = place?.latitude
+        protected set
+
+    @Column(name = "longitude")
+    var longitude: Double? = place?.longitude
+        protected set
+
+    /** 장소 세 값은 함께 저장되므로 하나라도 비면 장소가 없는 것이다. */
+    val place: Place?
+        get() {
+            val name = placeName ?: return null
+            return Place(name, latitude ?: return null, longitude ?: return null)
+        }
 
     @Enumerated(EnumType.STRING)
     @Column(name = "evidence_type", nullable = false, length = 20)
@@ -124,6 +151,8 @@ class Spending protected constructor(
         tag: SpendingTag,
         otherDetail: String?,
         evidence: Evidence,
+        place: Place? = null,
+        spentTime: LocalTime? = null,
     ) {
         checkPending("수정")
         validate(amount, reason, tag, otherDetail)
@@ -137,6 +166,10 @@ class Spending protected constructor(
         this.evidenceStorageKey = evidence.storageKey
         this.evidenceMimeType = evidence.mimeType
         this.evidenceFileSize = evidence.fileSize
+        this.placeName = place?.name
+        this.latitude = place?.latitude
+        this.longitude = place?.longitude
+        this.spentTime = spentTime
     }
 
     /**
@@ -194,6 +227,18 @@ class Spending protected constructor(
         }
     }
 
+    /** 지도에 찍을 장소. 사용자가 검색 결과에서 고른 값이다. */
+    data class Place(
+        val name: String,
+        val latitude: Double,
+        val longitude: Double,
+    ) {
+        init {
+            require(name.isNotBlank()) { "장소 이름은 비어 있을 수 없습니다." }
+            require(latitude in -90.0..90.0 && longitude in -180.0..180.0) { "좌표 범위를 벗어났습니다." }
+        }
+    }
+
     companion object {
 
         fun create(
@@ -205,6 +250,8 @@ class Spending protected constructor(
             tag: SpendingTag,
             otherDetail: String?,
             evidence: Evidence,
+            place: Place? = null,
+            spentTime: LocalTime? = null,
         ): Spending {
             require(eventId > 0) { "행사 ID는 양수여야 합니다." }
             require(applicantUserId > 0) { "신청자 ID는 양수여야 합니다." }
@@ -219,6 +266,8 @@ class Spending protected constructor(
                 tag = tag,
                 otherDetail = normalizeOtherDetail(tag, otherDetail),
                 evidence = evidence,
+                place = place,
+                spentTime = spentTime,
             )
         }
 

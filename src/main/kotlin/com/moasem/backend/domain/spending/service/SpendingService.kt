@@ -7,10 +7,12 @@ import com.moasem.backend.domain.spending.dto.CreateSpendingRequest
 import com.moasem.backend.domain.spending.dto.EvidenceUploadUrlRequest
 import com.moasem.backend.domain.spending.dto.EvidenceUploadUrlResponse
 import com.moasem.backend.domain.spending.dto.EvidenceDownloadUrlResponse
+import com.moasem.backend.domain.spending.dto.PlaceSearchResponse
 import com.moasem.backend.domain.spending.dto.ReceiptOcrRequest
 import com.moasem.backend.domain.spending.dto.ReceiptOcrResponse
 import com.moasem.backend.domain.spending.dto.SpendingDetailResponse
 import com.moasem.backend.domain.spending.dto.SpendingListResponse
+import com.moasem.backend.domain.spending.dto.SpendingRoutePointResponse
 import com.moasem.backend.domain.spending.dto.UpdateSpendingRequest
 import com.moasem.backend.domain.spending.entity.Spending
 import com.moasem.backend.domain.spending.entity.SpendingStatus
@@ -18,6 +20,7 @@ import com.moasem.backend.domain.spending.repository.SpendingRepository
 import com.moasem.backend.domain.spending.service.port.EventAccess
 import com.moasem.backend.domain.spending.service.port.EventAccessProvider
 import com.moasem.backend.domain.spending.service.port.GroupAccessProvider
+import com.moasem.backend.domain.spending.service.port.PlaceSearchClient
 import com.moasem.backend.domain.spending.service.port.ReceiptOcrClient
 import com.moasem.backend.domain.spending.service.port.ReceiptOcrResult
 import com.moasem.backend.domain.spending.service.port.UserNameProvider
@@ -42,6 +45,7 @@ class SpendingService(
     private val privateFileStorage: PrivateFileStorage,
     private val userNameProvider: UserNameProvider,
     private val receiptOcrClient: ReceiptOcrClient,
+    private val placeSearchClient: PlaceSearchClient,
     private val eventPublisher: ApplicationEventPublisher,
 ) {
 
@@ -105,6 +109,39 @@ class SpendingService(
         return ReceiptOcrResponse.from(result)
     }
 
+    /**
+     * 지출 장소 후보를 찾는다. 신청 폼에서 사용자가 고르게 한다.
+     *
+     * 영수증 인식과 같은 이유로 실패를 오류로 내보내지 않는다. 장소는 없어도 신청할 수 있다.
+     */
+    fun searchPlaces(eventId: Long, currentUserId: Long, query: String): List<PlaceSearchResponse> {
+        findAccessibleEvent(eventId, currentUserId)
+        val candidates = try {
+            placeSearchClient.search(query.trim())
+        } catch (e: Exception) {
+            log.warn("장소 검색 실패. eventId={} query={}", eventId, query, e)
+            emptyList()
+        }
+        return candidates.map(PlaceSearchResponse::from)
+    }
+
+    /**
+     * 행사 지출 동선. 장소가 있는 지출을 결제 순서대로 돌려준다.
+     *
+     * 반려 건은 실제로 쓰지 않은 돈일 수 있어 뺀다. 결제 시각을 모르는 건은 그날의 맨 뒤에
+     * 신청 순서대로 둔다. 한 행사의 지출은 수십 건이라 페이지 없이 전부 준다.
+     */
+    @Transactional(readOnly = true)
+    fun getRoute(eventId: Long, currentUserId: Long): List<SpendingRoutePointResponse> {
+        findAccessibleEvent(eventId, currentUserId)
+
+        val spendings = spendingRepository.findAllByEventIdAndStatusNot(eventId, SpendingStatus.REJECTED)
+            .filter { it.place != null }
+            .sortedWith(compareBy<Spending> { it.spentOn }.thenBy(nullsLast()) { it.spentTime }.thenBy { it.id })
+        val names = userNameProvider.findNames(spendings.map { it.applicantUserId })
+        return spendings.map { SpendingRoutePointResponse.from(it, it.place!!, names[it.applicantUserId]) }
+    }
+
     /** 지출을 신청한다. 항상 PENDING으로 시작하며 모임장이 처리하기 전까지 예산에 반영되지 않는다. */
     @Transactional
     fun createSpending(
@@ -131,6 +168,8 @@ class SpendingService(
                 mimeType = evidence.mimeType,
                 fileSize = evidence.fileSize,
             ),
+            place = request.place?.toPlace(),
+            spentTime = request.spentTime,
         )
 
         val saved = spendingRepository.save(spending)
@@ -174,6 +213,8 @@ class SpendingService(
                 mimeType = evidence.mimeType,
                 fileSize = evidence.fileSize,
             ),
+            place = request.place?.toPlace(),
+            spentTime = request.spentTime,
         )
         eventPublisher.publishEvent(
             BudgetChangedEvent(eventId, BudgetChangeType.SPENDING_UPDATED, spending.amount, currentUserId),

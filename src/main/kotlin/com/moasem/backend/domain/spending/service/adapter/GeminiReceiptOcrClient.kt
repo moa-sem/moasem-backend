@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component
 import org.springframework.web.client.RestClient
 import tools.jackson.databind.ObjectMapper
 import java.time.LocalDate
+import java.time.LocalTime
 import java.util.Base64
 
 /**
@@ -71,12 +72,14 @@ class GeminiReceiptOcrClient(
             spentOn = raw.spentOn?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
             merchantName = raw.merchantName?.trim()?.takeIf { it.isNotBlank() },
             tag = raw.tag?.let { name -> SpendingTag.entries.find { it.name == name } },
+            spentTime = raw.spentTime?.let { runCatching { LocalTime.parse(it) }.getOrNull() },
         )
     }
 
     internal data class RawResult(
         val amount: Long? = null,
         val spentOn: String? = null,
+        val spentTime: String? = null,
         val merchantName: String? = null,
         val tag: String? = null,
     )
@@ -107,6 +110,7 @@ class GeminiReceiptOcrClient(
             이 이미지는 영수증, 카드 전표 또는 결제 내역 캡처다. 지출 신청서에 채울 값을 뽑아라.
             - amount: 실제로 결제된 최종 총액(원, 정수). 받은 금액·거스름돈·부가세 단독 금액이 아니다.
             - spentOn: 결제일. YYYY-MM-DD.
+            - spentTime: 결제 시각. 24시간제 HH:mm.
             - merchantName: 상호명.
             - tag: 지출 분류. $TAG_GUIDE 중 하나.
             이미지에서 확실히 읽을 수 없는 값은 추측하지 말고 null로 둬라.
@@ -118,6 +122,7 @@ class GeminiReceiptOcrClient(
             "properties" to mapOf(
                 "amount" to mapOf("type" to "INTEGER", "nullable" to true),
                 "spentOn" to mapOf("type" to "STRING", "nullable" to true),
+                "spentTime" to mapOf("type" to "STRING", "nullable" to true),
                 "merchantName" to mapOf("type" to "STRING", "nullable" to true),
                 "tag" to mapOf("type" to "STRING", "nullable" to true, "enum" to SpendingTag.entries.map { it.name }),
             ),

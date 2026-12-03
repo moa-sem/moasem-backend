@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Positive
 import jakarta.validation.constraints.Size
 import java.time.LocalDate
+import java.time.LocalTime
 
 /**
  * 지출 수정 요청.
@@ -38,6 +39,11 @@ data class UpdateSpendingRequest(
     @field:Valid
     @field:Schema(description = "증빙 정보. 바꾸지 않으려면 기존 저장 키를 그대로 보낸다.")
     val evidence: EvidenceRequest?,
+    @field:Valid
+    @field:Schema(description = "지출 장소. 전체를 다시 보내는 요청이라 비우면 장소가 지워진다.")
+    val place: PlaceRequest? = null,
+    @field:Schema(description = "결제 시각", example = "13:20:00", type = "string")
+    val spentTime: LocalTime? = null,
 ) {
     @AssertTrue(message = "기타 태그를 선택하면 상세 내용을 입력해야 합니다.")
     fun isOtherDetailProvided(): Boolean = tag != SpendingTag.OTHER || !otherDetail.isNullOrBlank()

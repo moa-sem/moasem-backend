@@ -7,6 +7,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.LocalDate
+import java.time.LocalTime
 
 /** 모델 응답 파싱. 실제 Gemini는 호출하지 않는다. */
 class GeminiReceiptOcrClientTest {
@@ -20,6 +21,12 @@ class GeminiReceiptOcrClientTest {
         )
 
         assertThat(result).isEqualTo(ReceiptOcrResult(15_000L, LocalDate.of(2026, 8, 20), "김밥천국", SpendingTag.MEAL))
+    }
+
+    @Test
+    fun `결제 시각을 읽고, 깨진 시각은 비운다`() {
+        assertThat(client.parse("""{"spentTime":"13:20"}""").spentTime).isEqualTo(LocalTime.of(13, 20))
+        assertThat(client.parse("""{"spentTime":"오후 1시"}""").spentTime).isNull()
     }
 
     @Test
