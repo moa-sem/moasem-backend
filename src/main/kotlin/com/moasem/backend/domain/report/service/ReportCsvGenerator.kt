@@ -11,6 +11,7 @@ import java.time.format.DateTimeFormatter
  * 확정된 스냅샷을 CSV로 변환한다.
  *
  * 엑셀에서 다시 가공하는 것이 목적이므로 꾸밈 없이 데이터만 담는다.
+ * CSV에는 사진을 넣을 수 없다. 영수증은 PDF 첨부지에 있고, No.와 증빙 열로 대조한다.
  * AI 분석 코멘트는 포함하지 않는다 — 재계산 대상이 아닌 해석 문장이고,
  * 표 형태로 다룰 값도 아니기 때문이다.
  */
@@ -48,13 +49,15 @@ class ReportCsvGenerator {
         val labels = snapshot.tagTotals.associate { it.tag to it.label }
 
         printer.printRecord(*SPENDING_HEADERS)
-        snapshot.spendings.forEach {
+        snapshot.spendings.forEachIndexed { index, it ->
             printer.printRecord(
+                index + 1,
                 it.spentAt.format(DATE_TIME),
                 it.description,
                 labels[it.tag] ?: it.tag,
                 it.amount,
                 it.payerName,
+                if (it.receiptKey != null) "PDF 첨부" else "없음",
             )
         }
     }
@@ -63,7 +66,7 @@ class ReportCsvGenerator {
         const val CONTENT_TYPE = "text/csv"
 
         private val UTF8_BOM = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
-        private val SPENDING_HEADERS = arrayOf("일시", "항목", "태그", "금액", "결제자")
+        private val SPENDING_HEADERS = arrayOf("No.", "일시", "항목", "태그", "금액", "결제자", "증빙")
         private val DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd")
         private val DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
     }

@@ -40,7 +40,7 @@ class ReportCsvGeneratorTest {
         assertThat(csv).contains("\"저녁식사, 술값\"")
 
         val row = csv.lines().first { it.contains("저녁식사") }
-        assertThat(parseColumns(row)).hasSize(5)
+        assertThat(parseColumns(row)).hasSize(7)
     }
 
     @Test
@@ -48,7 +48,7 @@ class ReportCsvGeneratorTest {
         val csv = generate(sampleSpending(description = "\"특선\" 코스"))
 
         val row = csv.lines().first { it.contains("특선") }
-        assertThat(parseColumns(row)).hasSize(5)
+        assertThat(parseColumns(row)).hasSize(7)
     }
 
     @Test
@@ -57,7 +57,7 @@ class ReportCsvGeneratorTest {
 
         val csv = String(generator.generate(snapshot), Charsets.UTF_8)
 
-        assertThat(csv).contains("일시,항목,태그,금액,결제자")
+        assertThat(csv).contains("No.,일시,항목,태그,금액,결제자,증빙")
         assertThat(csv).contains("총 예산")
     }
 
