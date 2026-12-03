@@ -31,6 +31,9 @@ interface SpendingRepository : JpaRepository<Spending, Long> {
     /** 결산 보고서가 지출을 한 건씩 찍을 때 쓴다. 같은 날 지출이 여럿이면 등록순으로 고정한다. */
     fun findAllByEventIdAndStatusOrderBySpentOnAscIdAsc(eventId: Long, status: SpendingStatus): List<Spending>
 
+    /** 지출 동선용. 반려 건을 뺀 전부를 가져와 장소 있는 것만 시간순으로 정리한다. */
+    fun findAllByEventIdAndStatusNot(eventId: Long, status: SpendingStatus): List<Spending>
+
     fun countByEventIdAndStatus(eventId: Long, status: SpendingStatus): Long
 
     fun existsByEventId(eventId: Long): Boolean

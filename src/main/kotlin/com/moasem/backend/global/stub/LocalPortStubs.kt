@@ -7,6 +7,7 @@ import com.moasem.backend.domain.event.service.port.PendingSpendingCountProvider
 import com.moasem.backend.domain.event.service.port.SpendingHistoryProvider
 import com.moasem.backend.domain.report.service.port.AiAnalysisInput
 import com.moasem.backend.domain.report.service.port.ReportAiClient
+import com.moasem.backend.domain.spending.service.port.PlaceSearchClient
 import com.moasem.backend.domain.spending.service.port.ReceiptOcrClient
 import com.moasem.backend.domain.spending.service.port.ReceiptOcrResult
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
@@ -72,6 +73,11 @@ class LocalPortStubs {
     fun stubReceiptOcrClient() = object : ReceiptOcrClient {
         override fun recognize(image: ByteArray, mimeType: String) = ReceiptOcrResult.EMPTY
     }
+
+    /** 키가 없으면 검색 결과가 없는 것으로 친다. 장소 없이도 지출은 신청된다. */
+    @Bean
+    @ConditionalOnMissingBean(PlaceSearchClient::class)
+    fun stubPlaceSearchClient() = PlaceSearchClient { emptyList() }
 
     /** 키가 없으면 도구를 부르지 않고 안내만 한다. 프론트는 화면 흐름만 확인할 수 있다. */
     @Bean

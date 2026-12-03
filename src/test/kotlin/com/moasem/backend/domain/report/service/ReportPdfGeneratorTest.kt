@@ -212,4 +212,54 @@ class ReportPdfGeneratorTest {
             assertThat(text).contains("교통비가")
         }
     }
+
+    @Nested
+    @DisplayName("영수증 첨부지")
+    inner class Receipts {
+
+        private fun photo(width: Int, height: Int): ByteArray =
+            java.io.ByteArrayOutputStream().also {
+                javax.imageio.ImageIO.write(java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_RGB), "jpg", it)
+            }.toByteArray()
+
+        private fun pages(bytes: ByteArray): List<String> =
+            PdfDocument(PdfReader(bytes.inputStream())).use { pdf ->
+                (1..pdf.numberOfPages).map { PdfTextExtractor.getTextFromPage(pdf.getPage(it)) }
+            }
+
+        @Test
+        fun `영수증이 있으면 마지막 장에 지출 내역과 같은 번호로 싣는다`() {
+            val snapshot = calculator.calculate(
+                sampleData(
+                    approvedSpendings = listOf(
+                        sampleSpending(spendingId = 1, description = "점심", receiptKey = "r1"),
+                        sampleSpending(spendingId = 2, description = "현금 간식"),
+                        sampleSpending(spendingId = 3, description = "숙소", receiptKey = "broken"),
+                    ),
+                ),
+            )
+
+            val text = pages(generator.generate(snapshot, receipts = mapOf("r1" to photo(3000, 4000), "broken" to byteArrayOf(1, 2))))
+            val attachment = text.last()
+
+            assertThat(attachment).contains("증빙 자료 (영수증 첨부)", "No. 1", "점심", "No. 3", "이미지를 불러오지 못했습니다")
+            assertThat(attachment).doesNotContain("현금 간식")
+        }
+
+        @Test
+        fun `영수증이 하나도 없으면 첨부지를 만들지 않는다`() {
+            val text = pages(generator.generate(calculator.calculate(sampleData())))
+
+            assertThat(text.joinToString()).doesNotContain("증빙 자료")
+        }
+
+        @Test
+        fun `큰 사진은 긴 변 1400px로 줄인다`() {
+            val shrunk = ReportPdfGenerator.shrink(photo(3000, 4000))!!
+            val image = javax.imageio.ImageIO.read(shrunk.inputStream())
+
+            assertThat(image.height).isEqualTo(1400)
+            assertThat(image.width).isEqualTo(1050)
+        }
+    }
 }

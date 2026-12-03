@@ -43,7 +43,7 @@ data class ApprovedSpendingDetail(
      * 증빙 파일의 저장소 키.
      *
      * 발급된 URL이 아니라 키를 넘긴다. presigned URL은 수 분 뒤 만료되므로 결산 스냅샷처럼
-     * 영구 보관되는 곳에 박히면 죽은 링크가 된다(#92).
+     * 영구 보관되는 곳에 박히면 죽은 링크가 된다(#92). 증빙 없이 신청된 지출은 null이다.
      */
-    val evidenceStorageKey: String,
+    val evidenceStorageKey: String?,
 )

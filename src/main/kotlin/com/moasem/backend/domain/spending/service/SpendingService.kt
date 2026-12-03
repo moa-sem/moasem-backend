@@ -4,13 +4,17 @@ import com.moasem.backend.global.realtime.BudgetChangeType
 import com.moasem.backend.global.realtime.BudgetChangedEvent
 import org.springframework.context.ApplicationEventPublisher
 import com.moasem.backend.domain.spending.dto.CreateSpendingRequest
+import com.moasem.backend.domain.spending.dto.EvidenceRequest
 import com.moasem.backend.domain.spending.dto.EvidenceUploadUrlRequest
 import com.moasem.backend.domain.spending.dto.EvidenceUploadUrlResponse
 import com.moasem.backend.domain.spending.dto.EvidenceDownloadUrlResponse
+import com.moasem.backend.domain.spending.dto.PlaceSearchResponse
 import com.moasem.backend.domain.spending.dto.ReceiptOcrRequest
 import com.moasem.backend.domain.spending.dto.ReceiptOcrResponse
 import com.moasem.backend.domain.spending.dto.SpendingDetailResponse
 import com.moasem.backend.domain.spending.dto.SpendingListResponse
+import com.moasem.backend.domain.spending.dto.SpendingRoutePointResponse
+import com.moasem.backend.domain.spending.dto.SpendingRouteResponse
 import com.moasem.backend.domain.spending.dto.UpdateSpendingRequest
 import com.moasem.backend.domain.spending.entity.Spending
 import com.moasem.backend.domain.spending.entity.SpendingStatus
@@ -18,6 +22,7 @@ import com.moasem.backend.domain.spending.repository.SpendingRepository
 import com.moasem.backend.domain.spending.service.port.EventAccess
 import com.moasem.backend.domain.spending.service.port.EventAccessProvider
 import com.moasem.backend.domain.spending.service.port.GroupAccessProvider
+import com.moasem.backend.domain.spending.service.port.PlaceSearchClient
 import com.moasem.backend.domain.spending.service.port.ReceiptOcrClient
 import com.moasem.backend.domain.spending.service.port.ReceiptOcrResult
 import com.moasem.backend.domain.spending.service.port.UserNameProvider
@@ -42,6 +47,7 @@ class SpendingService(
     private val privateFileStorage: PrivateFileStorage,
     private val userNameProvider: UserNameProvider,
     private val receiptOcrClient: ReceiptOcrClient,
+    private val placeSearchClient: PlaceSearchClient,
     private val eventPublisher: ApplicationEventPublisher,
 ) {
 
@@ -105,6 +111,42 @@ class SpendingService(
         return ReceiptOcrResponse.from(result)
     }
 
+    /**
+     * 지출 장소 후보를 찾는다. 신청 폼에서 사용자가 고르게 한다.
+     *
+     * 영수증 인식과 같은 이유로 실패를 오류로 내보내지 않는다. 장소는 없어도 신청할 수 있다.
+     */
+    fun searchPlaces(eventId: Long, currentUserId: Long, query: String): List<PlaceSearchResponse> {
+        findAccessibleEvent(eventId, currentUserId)
+        val candidates = try {
+            placeSearchClient.search(query.trim())
+        } catch (e: Exception) {
+            log.warn("장소 검색 실패. eventId={} query={}", eventId, query, e)
+            emptyList()
+        }
+        return candidates.map(PlaceSearchResponse::from)
+    }
+
+    /**
+     * 행사 지출 동선. 장소가 있는 지출은 지도용으로, 없는 지출(온라인 결제 등)은 따로 나눠 준다.
+     *
+     * 둘 다 결제 순서대로다. 반려 건은 실제로 쓰지 않은 돈일 수 있어 뺀다. 결제 시각을 모르는 건은
+     * 그날의 맨 뒤에 신청 순서대로 둔다. 한 행사의 지출은 수십 건이라 페이지 없이 전부 준다.
+     */
+    @Transactional(readOnly = true)
+    fun getRoute(eventId: Long, currentUserId: Long): SpendingRouteResponse {
+        findAccessibleEvent(eventId, currentUserId)
+
+        val spendings = spendingRepository.findAllByEventIdAndStatusNot(eventId, SpendingStatus.REJECTED)
+            .sortedWith(compareBy<Spending> { it.spentOn }.thenBy(nullsLast()) { it.spentTime }.thenBy { it.id })
+        val names = userNameProvider.findNames(spendings.map { it.applicantUserId })
+        val (placed, unplaced) = spendings.partition { it.place != null }
+        return SpendingRouteResponse(
+            points = placed.map { SpendingRoutePointResponse.from(it, names[it.applicantUserId]) },
+            unplaced = unplaced.map { SpendingRoutePointResponse.from(it, names[it.applicantUserId]) },
+        )
+    }
+
     /** 지출을 신청한다. 항상 PENDING으로 시작하며 모임장이 처리하기 전까지 예산에 반영되지 않는다. */
     @Transactional
     fun createSpending(
@@ -114,8 +156,7 @@ class SpendingService(
     ): SpendingDetailResponse {
         validateApplicableForUpdate(eventId, currentUserId)
 
-        val evidence = requireNotNull(request.evidence) { "증빙 정보는 필수입니다." }
-        validateEvidenceKeyOwnership(evidence.storageKey, eventId, currentUserId)
+        val evidence = request.evidence?.let { toEvidence(it, eventId, currentUserId) }
 
         val spending = Spending.create(
             eventId = eventId,
@@ -125,12 +166,10 @@ class SpendingService(
             reason = request.reason,
             tag = requireNotNull(request.tag) { "지출 태그는 필수입니다." },
             otherDetail = request.otherDetail,
-            evidence = Spending.Evidence(
-                type = requireNotNull(evidence.type) { "증빙 종류는 필수입니다." },
-                storageKey = evidence.storageKey,
-                mimeType = evidence.mimeType,
-                fileSize = evidence.fileSize,
-            ),
+            evidence = evidence,
+            place = request.place?.toPlace(),
+            spentTime = request.spentTime,
+            online = request.online,
         )
 
         val saved = spendingRepository.save(spending)
@@ -159,8 +198,7 @@ class SpendingService(
         val spending = findSpendingOfForUpdate(eventId, spendingId)
         if (!spending.isApplicant(currentUserId)) throw BusinessException(ErrorCode.NOT_SPENDING_APPLICANT)
 
-        val evidence = requireNotNull(request.evidence) { "증빙 정보는 필수입니다." }
-        validateEvidenceKeyOwnership(evidence.storageKey, eventId, currentUserId)
+        val evidence = request.evidence?.let { toEvidence(it, eventId, currentUserId) }
 
         spending.update(
             amount = request.amount,
@@ -168,12 +206,10 @@ class SpendingService(
             reason = request.reason,
             tag = requireNotNull(request.tag) { "지출 태그는 필수입니다." },
             otherDetail = request.otherDetail,
-            evidence = Spending.Evidence(
-                type = requireNotNull(evidence.type) { "증빙 종류는 필수입니다." },
-                storageKey = evidence.storageKey,
-                mimeType = evidence.mimeType,
-                fileSize = evidence.fileSize,
-            ),
+            evidence = evidence,
+            place = request.place?.toPlace(),
+            spentTime = request.spentTime,
+            online = request.online,
         )
         eventPublisher.publishEvent(
             BudgetChangedEvent(eventId, BudgetChangeType.SPENDING_UPDATED, spending.amount, currentUserId),
@@ -224,7 +260,9 @@ class SpendingService(
         findAccessibleEvent(eventId, currentUserId)
 
         val spending = findSpendingOf(eventId, spendingId)
-        val downloadUrl = privateFileStorage.issueDownloadUrl(spending.evidenceStorageKey, DOWNLOAD_URL_EXPIRY)
+        val storageKey = spending.evidenceStorageKey
+            ?: throw BusinessException(ErrorCode.EVIDENCE_FILE_NOT_FOUND, "증빙 없이 신청된 지출입니다.")
+        val downloadUrl = privateFileStorage.issueDownloadUrl(storageKey, DOWNLOAD_URL_EXPIRY)
 
         return EvidenceDownloadUrlResponse(
             downloadUrl = downloadUrl,
@@ -287,6 +325,16 @@ class SpendingService(
     private fun findSpendingOfForUpdate(eventId: Long, spendingId: Long): Spending =
         spendingRepository.findWithLockByIdAndEventId(spendingId, eventId)
             ?: throw BusinessException(ErrorCode.SPENDING_NOT_FOUND)
+
+    private fun toEvidence(request: EvidenceRequest, eventId: Long, userId: Long): Spending.Evidence {
+        validateEvidenceKeyOwnership(request.storageKey, eventId, userId)
+        return Spending.Evidence(
+            type = requireNotNull(request.type) { "증빙 종류는 필수입니다." },
+            storageKey = request.storageKey,
+            mimeType = request.mimeType,
+            fileSize = request.fileSize,
+        )
+    }
 
     /**
      * 신청에 실린 저장 키가 본인이 이 행사에서 발급받은 것인지 확인한다.

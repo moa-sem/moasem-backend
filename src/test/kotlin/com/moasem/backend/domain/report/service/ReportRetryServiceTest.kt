@@ -52,6 +52,7 @@ class ReportRetryServiceTest {
             csvGenerator = ReportCsvGenerator(),
             fileStorage = storage,
             aiClient = FakeReportAiClient(),
+            privateFileStorage = com.moasem.backend.global.storage.FakePrivateFileStorage(),
         )
         service = ReportRetryService(
             accessGuard = ReportAccessGuard(reportRepository, membershipProvider),
