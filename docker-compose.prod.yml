@@ -40,6 +40,8 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?.env에 GOOGLE_CLIENT_ID가 없습니다}
       # 결산 보고서 AI 총평. 이건 없어도 보고서는 생성되므로 기본값을 빈 값으로 둔다.
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      # 지출 장소 검색. 없으면 장소 검색만 빈 결과가 되고 나머지는 그대로 동작한다.
+      KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY:-}
     depends_on:
       redis:
         condition: service_healthy

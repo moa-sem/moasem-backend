@@ -15,6 +15,7 @@ import org.hibernate.annotations.CreationTimestamp
 import org.hibernate.annotations.UpdateTimestamp
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 
 /**
  * 행사 참가자가 올린 지출 신청 한 건.
@@ -23,6 +24,7 @@ import java.time.LocalDateTime
  * 신청자가 수정할 수 있다. 승인·반려는 한 번만 가능하고 되돌릴 수 없다.
  *
  * 증빙 이미지는 비공개 저장소에 두고 여기에는 접근 키([evidenceStorageKey])만 보관한다.
+ * 증빙은 선택이다. 영수증이 없는 지출도 있어서, 없으면 증빙 네 값이 모두 비어 있다.
  */
 @Entity
 @Table(name = "spendings")
@@ -36,7 +38,10 @@ class Spending protected constructor(
     reason: String,
     tag: SpendingTag,
     otherDetail: String?,
-    evidence: Evidence,
+    evidence: Evidence?,
+    place: Place?,
+    spentTime: LocalTime?,
+    online: Boolean,
 ) {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -65,21 +70,50 @@ class Spending protected constructor(
     var otherDetail: String? = otherDetail
         protected set
 
+    /** 결제 시각. 영수증에서 읽지 못하면 비어 있고, 동선 정렬은 신청 순서로 대신한다. */
+    @Column(name = "spent_time")
+    var spentTime: LocalTime? = spentTime
+        protected set
+
+    @Column(name = "place_name", columnDefinition = "text")
+    var placeName: String? = place?.name
+        protected set
+
+    @Column(name = "latitude")
+    var latitude: Double? = place?.latitude
+        protected set
+
+    @Column(name = "longitude")
+    var longitude: Double? = place?.longitude
+        protected set
+
+    /** 쿠팡·배달앱처럼 매장이 없는 결제. 이때는 장소가 없다. */
+    @Column(name = "online", nullable = false)
+    var online: Boolean = online
+        protected set
+
+    /** 장소 세 값은 함께 저장되므로 하나라도 비면 장소가 없는 것이다. */
+    val place: Place?
+        get() {
+            val name = placeName ?: return null
+            return Place(name, latitude ?: return null, longitude ?: return null)
+        }
+
     @Enumerated(EnumType.STRING)
-    @Column(name = "evidence_type", nullable = false, length = 20)
-    var evidenceType: EvidenceType = evidence.type
+    @Column(name = "evidence_type", length = 20)
+    var evidenceType: EvidenceType? = evidence?.type
         protected set
 
-    @Column(name = "evidence_storage_key", nullable = false, columnDefinition = "text")
-    var evidenceStorageKey: String = evidence.storageKey
+    @Column(name = "evidence_storage_key", columnDefinition = "text")
+    var evidenceStorageKey: String? = evidence?.storageKey
         protected set
 
-    @Column(name = "evidence_mime_type", nullable = false, length = 50)
-    var evidenceMimeType: String = evidence.mimeType
+    @Column(name = "evidence_mime_type", length = 50)
+    var evidenceMimeType: String? = evidence?.mimeType
         protected set
 
     @Column(name = "evidence_file_size")
-    var evidenceFileSize: Long? = evidence.fileSize
+    var evidenceFileSize: Long? = evidence?.fileSize
         protected set
 
     @Enumerated(EnumType.STRING)
@@ -113,7 +147,7 @@ class Spending protected constructor(
     fun isApplicant(userId: Long): Boolean = applicantUserId == userId
 
     /**
-     * 신청 내용을 수정한다. 증빙까지 통째로 갈아끼운다.
+     * 신청 내용을 수정한다. 증빙까지 통째로 갈아끼운다. 증빙을 비우면 지운다.
      *
      * 이미 처리된 건을 고치면 승인 근거가 사라지므로 PENDING일 때만 허용한다.
      */
@@ -123,20 +157,29 @@ class Spending protected constructor(
         reason: String,
         tag: SpendingTag,
         otherDetail: String?,
-        evidence: Evidence,
+        evidence: Evidence?,
+        place: Place? = null,
+        spentTime: LocalTime? = null,
+        online: Boolean = false,
     ) {
         checkPending("수정")
         validate(amount, reason, tag, otherDetail)
+        validatePlace(place, online)
 
         this.amount = amount
         this.spentOn = spentOn
         this.reason = reason.trim()
         this.tag = tag
         this.otherDetail = normalizeOtherDetail(tag, otherDetail)
-        this.evidenceType = evidence.type
-        this.evidenceStorageKey = evidence.storageKey
-        this.evidenceMimeType = evidence.mimeType
-        this.evidenceFileSize = evidence.fileSize
+        this.evidenceType = evidence?.type
+        this.evidenceStorageKey = evidence?.storageKey
+        this.evidenceMimeType = evidence?.mimeType
+        this.evidenceFileSize = evidence?.fileSize
+        this.placeName = place?.name
+        this.latitude = place?.latitude
+        this.longitude = place?.longitude
+        this.spentTime = spentTime
+        this.online = online
     }
 
     /**
@@ -194,6 +237,18 @@ class Spending protected constructor(
         }
     }
 
+    /** 지도에 찍을 장소. 사용자가 검색 결과에서 고른 값이다. */
+    data class Place(
+        val name: String,
+        val latitude: Double,
+        val longitude: Double,
+    ) {
+        init {
+            require(name.isNotBlank()) { "장소 이름은 비어 있을 수 없습니다." }
+            require(latitude in -90.0..90.0 && longitude in -180.0..180.0) { "좌표 범위를 벗어났습니다." }
+        }
+    }
+
     companion object {
 
         fun create(
@@ -204,11 +259,15 @@ class Spending protected constructor(
             reason: String,
             tag: SpendingTag,
             otherDetail: String?,
-            evidence: Evidence,
+            evidence: Evidence?,
+            place: Place? = null,
+            spentTime: LocalTime? = null,
+            online: Boolean = false,
         ): Spending {
             require(eventId > 0) { "행사 ID는 양수여야 합니다." }
             require(applicantUserId > 0) { "신청자 ID는 양수여야 합니다." }
             validate(amount, reason, tag, otherDetail)
+            validatePlace(place, online)
 
             return Spending(
                 eventId = eventId,
@@ -219,7 +278,15 @@ class Spending protected constructor(
                 tag = tag,
                 otherDetail = normalizeOtherDetail(tag, otherDetail),
                 evidence = evidence,
+                place = place,
+                spentTime = spentTime,
+                online = online,
             )
+        }
+
+        /** 온라인 결제에 장소가 붙으면 지도에 엉뚱한 핀(본사·물류센터)이 찍힌다. */
+        private fun validatePlace(place: Place?, online: Boolean) {
+            require(!(online && place != null)) { "온라인 결제에는 장소를 지정할 수 없습니다." }
         }
 
         private fun validate(amount: Long, reason: String, tag: SpendingTag, otherDetail: String?) {

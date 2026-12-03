@@ -2,6 +2,7 @@ package com.moasem.backend.domain.report.service
 
 import com.itextpdf.io.font.PdfEncodings
 import com.itextpdf.io.font.otf.GlyphLine
+import com.itextpdf.io.image.ImageDataFactory
 import com.itextpdf.kernel.colors.DeviceRgb
 import com.itextpdf.kernel.font.PdfFont
 import com.itextpdf.kernel.font.PdfFontFactory
@@ -16,12 +17,15 @@ import com.itextpdf.layout.Document
 import com.itextpdf.layout.borders.Border
 import com.itextpdf.layout.borders.SolidBorder
 import com.itextpdf.layout.element.Cell
+import com.itextpdf.layout.element.AreaBreak
 import com.itextpdf.layout.element.Div
+import com.itextpdf.layout.element.Image
 import com.itextpdf.layout.element.LineSeparator
 import com.itextpdf.layout.element.Paragraph
 import com.itextpdf.layout.element.Table
 import com.itextpdf.layout.properties.BorderCollapsePropertyValue
 import com.itextpdf.layout.properties.BorderRadius
+import com.itextpdf.layout.properties.HorizontalAlignment
 import com.itextpdf.layout.properties.Property
 import com.itextpdf.layout.properties.TextAlignment
 import com.itextpdf.layout.properties.UnitValue
@@ -29,7 +33,10 @@ import com.itextpdf.layout.properties.VerticalAlignment
 import com.itextpdf.layout.splitting.ISplitCharacters
 import com.moasem.backend.domain.report.entity.ReportSnapshot
 import org.springframework.core.io.ClassPathResource
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import java.awt.image.BufferedImage
+import javax.imageio.ImageIO
 import java.io.ByteArrayOutputStream
 import java.text.NumberFormat
 import java.time.format.DateTimeFormatter
@@ -43,18 +50,28 @@ import java.util.Locale
  *
  * AI 분석은 선택 사항이다. aiSummary가 null이면 해당 섹션만 빠지고 나머지는 그대로 만들어진다.
  *
+ * 영수증은 지출결의서의 "증빙 첨부지"처럼 맨 뒤에 모은다. 지출 내역의 No.와 같은 번호를 달아
+ * 표와 사진을 대조할 수 있게 한다.
+ *
  * 문서 안에 "지금 시각"을 넣지 않는다. 같은 스냅샷이면 언제 만들어도 같은 내용이어야 한다.
  */
 @Component
 class ReportPdfGenerator {
 
-    fun generate(snapshot: ReportSnapshot, aiSummary: String? = null): ByteArray {
+    /**
+     * @param receipts 증빙 저장 키 → 이미지 원본. 비어 있거나 키가 빠져 있으면 그 사진만 자리표시로 남긴다.
+     */
+    fun generate(
+        snapshot: ReportSnapshot,
+        aiSummary: String? = null,
+        receipts: Map<String, ByteArray> = emptyMap(),
+    ): ByteArray {
         val body = ByteArrayOutputStream()
 
         PdfDocument(PdfWriter(body)).use { pdf ->
             Document(pdf, PageSize.A4).use { document ->
                 document.setMargins(MARGIN_TOP, MARGIN_SIDE, MARGIN_BOTTOM, MARGIN_SIDE)
-                Renderer(document).render(snapshot, aiSummary)
+                Renderer(document).render(snapshot, aiSummary, receipts)
             }
         }
 
@@ -110,7 +127,7 @@ class ReportPdfGenerator {
         private val regular: PdfFont = createFont(regularFontBytes)
         private val bold: PdfFont = createFont(boldFontBytes)
 
-        fun render(snapshot: ReportSnapshot, aiSummary: String?) {
+        fun render(snapshot: ReportSnapshot, aiSummary: String?, receipts: Map<String, ByteArray>) {
             document.setFont(regular).setFontColor(TEXT)
             // 한글은 음절마다 줄을 바꿀 수 있어 iText가 단어 중간에서 끊는다("교통비" → "교" / "통비").
             // 띄어쓰기에서만 끊도록 바꾼다. 하위 요소가 이 설정을 물려받는다.
@@ -122,6 +139,7 @@ class ReportPdfGenerator {
             writeTagTotals(snapshot)
             aiSummary?.let { writeAiAnalysis(it) }
             writeSpendings(snapshot)
+            writeReceipts(snapshot, receipts)
         }
 
         private fun writeHeader(snapshot: ReportSnapshot) {
@@ -279,8 +297,9 @@ class ReportPdfGenerator {
 
             // 태그 코드 대신 한글 라벨을 쓴다. 라벨은 tagTotals가 이미 갖고 있다.
             val labels = snapshot.tagTotals.associate { it.tag to it.label }
-            val table = lightTable(floatArrayOf(1.2f, 3.6f, 1.5f, 1.6f, 1.1f, 2f))
+            val table = lightTable(floatArrayOf(0.7f, 1.2f, 3.6f, 1.5f, 1.6f, 1.1f, 2f))
 
+            table.addHeaderCell(headerCell("No."))
             table.addHeaderCell(headerCell("날짜"))
             table.addHeaderCell(headerCell("내용"))
             table.addHeaderCell(headerCell("분류"))
@@ -288,7 +307,8 @@ class ReportPdfGenerator {
             table.addHeaderCell(headerCell("증빙"))
             table.addHeaderCell(headerCell("금액", TextAlignment.RIGHT))
 
-            snapshot.spendings.forEach {
+            snapshot.spendings.forEachIndexed { index, it ->
+                table.addCell(bodyCell("${index + 1}", MUTED))
                 // 지출은 날짜만 입력받는다. 시각을 찍으면 모든 행이 00:00으로 나온다.
                 table.addCell(bodyCell(it.spentAt.format(SHORT_DATE), MUTED))
                 table.addCell(bodyCell(it.description))
@@ -298,8 +318,77 @@ class ReportPdfGenerator {
                 table.addCell(bodyCell(money(it.amount), alignment = TextAlignment.RIGHT))
             }
 
-            addTotalRow(table, "합계", snapshot.budget.totalSpent, columns = 6)
+            addTotalRow(table, "합계", snapshot.budget.totalSpent, columns = 7)
             document.add(table)
+        }
+
+        /**
+         * 증빙 첨부지. 새 페이지에서 시작해 한 줄에 두 장씩 놓는다.
+         *
+         * 번호는 지출 내역의 No.와 같다. 영수증이 없는 지출은 건너뛰므로 번호가 비어 있을 수 있다.
+         */
+        private fun writeReceipts(snapshot: ReportSnapshot, receipts: Map<String, ByteArray>) {
+            val attached = snapshot.spendings.withIndex().filter { it.value.receiptKey != null }
+            if (attached.isEmpty()) return
+
+            document.add(AreaBreak())
+            document.add(sectionTitle("증빙 자료 (영수증 첨부)"))
+            document.add(
+                Paragraph("번호는 지출 내역의 No.와 같습니다. 영수증이 없는 지출은 싣지 않았습니다.")
+                    .setFontSize(8.5f).setFontColor(MUTED).setMarginBottom(10f),
+            )
+
+            val grid = Table(UnitValue.createPercentArray(floatArrayOf(1f, 1f)))
+                .useAllAvailableWidth()
+                .setBorderCollapse(BorderCollapsePropertyValue.SEPARATE)
+                .setHorizontalBorderSpacing(10f)
+                .setVerticalBorderSpacing(10f)
+
+            attached.forEach { (index, spending) ->
+                grid.addCell(receiptCell(index + 1, spending, receipts[spending.receiptKey]))
+            }
+            // 홀수 장이면 마지막 줄을 빈 칸으로 채운다. 안 채우면 iText가 그 줄을 그리지 않는다.
+            if (attached.size % 2 == 1) grid.addCell(Cell().setBorder(Border.NO_BORDER))
+            document.add(grid)
+        }
+
+        private fun receiptCell(number: Int, spending: ReportSnapshot.SpendingLine, image: ByteArray?): Cell {
+            val cell = Cell()
+                .setBorder(SolidBorder(LINE, 0.8f))
+                .setBorderRadius(BorderRadius(6f))
+                .setPadding(8f)
+                // 사진이 칸 중간에서 페이지를 넘어가 잘리지 않게 한다.
+                .setKeepTogether(true)
+
+            cell.add(
+                Paragraph("No. $number")
+                    .setFont(bold).setFontSize(9f).setFontColor(PRIMARY).setMarginBottom(2f),
+            )
+            cell.add(
+                Paragraph("${spending.spentAt.format(SHORT_DATE)}  ·  ${spending.description}")
+                    .setFontSize(8.5f).setMarginBottom(1f),
+            )
+            cell.add(
+                Paragraph("${spending.payerName}  ·  ${money(spending.amount)}")
+                    .setFontSize(8.5f).setFontColor(MUTED).setMarginBottom(6f),
+            )
+
+            val picture = image?.let(::shrink)
+            if (picture == null) {
+                cell.add(
+                    Paragraph("이미지를 불러오지 못했습니다")
+                        .setFontSize(8.5f).setFontColor(MUTED)
+                        .setTextAlignment(TextAlignment.CENTER).setPaddingTop(40f).setPaddingBottom(40f),
+                )
+            } else {
+                cell.add(
+                    Image(ImageDataFactory.create(picture))
+                        .setAutoScale(false)
+                        .scaleToFit(RECEIPT_MAX_WIDTH, RECEIPT_MAX_HEIGHT)
+                        .setHorizontalAlignment(HorizontalAlignment.CENTER),
+                )
+            }
+            return cell
         }
 
         private fun summaryCard(label: String, amount: Long, color: DeviceRgb): Cell = Cell()
@@ -384,6 +473,37 @@ class ReportPdfGenerator {
 
     companion object {
         const val CONTENT_TYPE = "application/pdf"
+
+        private val log = LoggerFactory.getLogger(ReportPdfGenerator::class.java)
+
+        /** 첨부지 한 칸에 들어갈 사진 크기(pt). 폭은 A4 본문의 절반, 높이는 한 장에 2×2가 들어가는 값이다. */
+        private const val RECEIPT_MAX_WIDTH = 230f
+        private const val RECEIPT_MAX_HEIGHT = 240f
+        private const val RECEIPT_MAX_PIXELS = 1400
+
+        /**
+         * 사진을 긴 변 [RECEIPT_MAX_PIXELS]px 이하의 JPEG로 줄인다. 읽을 수 없는 이미지면 null.
+         *
+         * 휴대폰 원본(수 MB)을 그대로 넣으면 영수증 열 장에 PDF가 수십 MB가 된다. 인쇄해도
+         * 글씨가 읽히는 크기까지만 남긴다. PNG의 투명 영역은 흰 바탕으로 채운다.
+         */
+        internal fun shrink(bytes: ByteArray): ByteArray? = try {
+            ImageIO.read(bytes.inputStream())?.let { source ->
+                val scale = minOf(1.0, RECEIPT_MAX_PIXELS.toDouble() / maxOf(source.width, source.height))
+                val width = (source.width * scale).toInt().coerceAtLeast(1)
+                val height = (source.height * scale).toInt().coerceAtLeast(1)
+                val target = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
+                target.createGraphics().apply {
+                    setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+                    drawImage(source, 0, 0, width, height, java.awt.Color.WHITE, null)
+                    dispose()
+                }
+                ByteArrayOutputStream().also { ImageIO.write(target, "jpg", it) }.toByteArray()
+            }
+        } catch (e: Exception) {
+            log.warn("영수증 이미지를 읽지 못했습니다.", e)
+            null
+        }
 
         private const val REGULAR_FONT_PATH = "fonts/NanumGothic-Regular.ttf"
         private const val BOLD_FONT_PATH = "fonts/NanumGothic-Bold.ttf"

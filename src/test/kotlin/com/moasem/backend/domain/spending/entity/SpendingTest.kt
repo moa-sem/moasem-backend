@@ -42,6 +42,25 @@ class SpendingTest {
         }
 
         @Test
+        fun `온라인 결제에는 장소를 붙일 수 없다`() {
+            assertThatThrownBy {
+                Spending.create(
+                    eventId = 1L,
+                    applicantUserId = 1L,
+                    amount = 21_800L,
+                    spentOn = LocalDate.of(2026, 12, 1),
+                    reason = "쿠팡 비품",
+                    tag = SpendingTag.SUPPLIES,
+                    otherDetail = null,
+                    evidence = null,
+                    place = Spending.Place("쿠팡 본사", 37.5, 127.1),
+                    online = true,
+                )
+            }.isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("온라인 결제")
+        }
+
+        @Test
         fun `기타가 아닌 태그에는 상세 내용을 남기지 않는다`() {
             val spending = spending(tag = SpendingTag.MEAL, otherDetail = "굳이 넣은 값")
 

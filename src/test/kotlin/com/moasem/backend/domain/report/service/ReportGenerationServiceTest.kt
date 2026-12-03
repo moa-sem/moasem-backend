@@ -49,6 +49,7 @@ class ReportGenerationServiceTest {
             csvGenerator = ReportCsvGenerator(),
             fileStorage = fileStorage,
             aiClient = aiClient,
+            privateFileStorage = com.moasem.backend.global.storage.FakePrivateFileStorage(),
         )
         prepareReport()
     }
@@ -237,6 +238,7 @@ class ReportGenerationServiceTest {
         csvGenerator = ReportCsvGenerator(),
         fileStorage = storage,
         aiClient = aiClient,
+        privateFileStorage = com.moasem.backend.global.storage.FakePrivateFileStorage(),
     )
 
     private fun prepareReport() {

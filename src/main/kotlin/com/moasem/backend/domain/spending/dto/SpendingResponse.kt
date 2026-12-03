@@ -4,9 +4,11 @@ import com.moasem.backend.domain.spending.entity.EvidenceType
 import com.moasem.backend.domain.spending.entity.Spending
 import com.moasem.backend.domain.spending.entity.SpendingStatus
 import com.moasem.backend.domain.spending.entity.SpendingTag
+import com.moasem.backend.domain.spending.service.port.PlaceCandidate
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 
 @Schema(description = "지출 상세")
 data class SpendingDetailResponse(
@@ -15,12 +17,19 @@ data class SpendingDetailResponse(
     val applicantUserId: Long,
     val amount: Long,
     val spentOn: LocalDate,
+    @field:Schema(type = "string", example = "13:20:00", nullable = true)
+    val spentTime: LocalTime?,
     val reason: String,
     val tag: SpendingTag,
     @field:Schema(description = "태그 한글 라벨", example = "식비")
     val tagLabel: String,
     val otherDetail: String?,
-    val evidenceType: EvidenceType,
+    @field:Schema(nullable = true)
+    val place: PlaceResponse?,
+    @field:Schema(description = "온라인 결제 여부")
+    val online: Boolean,
+    @field:Schema(description = "증빙 종류. 증빙 없이 신청했으면 null", nullable = true)
+    val evidenceType: EvidenceType?,
     val status: SpendingStatus,
     val processedByUserId: Long?,
     val rejectionReason: String?,
@@ -40,10 +49,13 @@ data class SpendingDetailResponse(
             applicantUserId = spending.applicantUserId,
             amount = spending.amount,
             spentOn = spending.spentOn,
+            spentTime = spending.spentTime,
             reason = spending.reason,
             tag = spending.tag,
             tagLabel = spending.tag.label,
             otherDetail = spending.otherDetail,
+            place = spending.place?.let(PlaceResponse::from),
+            online = spending.online,
             evidenceType = spending.evidenceType,
             status = spending.status,
             processedByUserId = spending.processedByUserId,
@@ -84,6 +96,72 @@ data class SpendingListResponse(
             tagLabel = spending.tag.label,
             status = spending.status,
             createdAt = spending.createdAt,
+        )
+    }
+}
+
+@Schema(description = "지출 장소")
+data class PlaceResponse(
+    val name: String,
+    val latitude: Double,
+    val longitude: Double,
+) {
+    companion object {
+        fun from(place: Spending.Place) = PlaceResponse(place.name, place.latitude, place.longitude)
+    }
+}
+
+@Schema(description = "장소 검색 결과 한 건")
+data class PlaceSearchResponse(
+    val name: String,
+    @field:Schema(description = "도로명 주소. 없으면 지번 주소", example = "서울 강남구 테헤란로 109")
+    val address: String,
+    val latitude: Double,
+    val longitude: Double,
+) {
+    companion object {
+        fun from(candidate: PlaceCandidate) =
+            PlaceSearchResponse(candidate.name, candidate.address, candidate.latitude, candidate.longitude)
+    }
+}
+
+@Schema(description = "행사 지출 동선")
+data class SpendingRouteResponse(
+    @field:Schema(description = "장소가 있는 지출. 결제 순서대로 이어 지도에 그린다.")
+    val points: List<SpendingRoutePointResponse>,
+    @field:Schema(description = "장소가 없는 지출(온라인 결제 등). 지도 밖에 목록으로만 보여 준다.")
+    val unplaced: List<SpendingRoutePointResponse>,
+)
+
+@Schema(description = "지출 동선의 한 지점. 시간순으로 이어 지도에 그린다.")
+data class SpendingRoutePointResponse(
+    val spendingId: Long,
+    @field:Schema(description = "신청자 이름", example = "김소담")
+    val applicantName: String,
+    val amount: Long,
+    val spentOn: LocalDate,
+    @field:Schema(type = "string", example = "13:20:00", nullable = true)
+    val spentTime: LocalTime?,
+    val reason: String,
+    val tagLabel: String,
+    val status: SpendingStatus,
+    @field:Schema(description = "unplaced 목록에서는 null", nullable = true)
+    val place: PlaceResponse?,
+    @field:Schema(description = "온라인 결제 여부. unplaced에서 false면 장소를 적지 않은 매장 결제다.")
+    val online: Boolean,
+) {
+    companion object {
+        fun from(spending: Spending, applicantName: String?) = SpendingRoutePointResponse(
+            spendingId = spending.requireId(),
+            applicantName = applicantName ?: SpendingListResponse.UNKNOWN_APPLICANT_NAME,
+            amount = spending.amount,
+            spentOn = spending.spentOn,
+            spentTime = spending.spentTime,
+            reason = spending.reason,
+            tagLabel = spending.tag.label,
+            status = spending.status,
+            place = spending.place?.let(PlaceResponse::from),
+            online = spending.online,
         )
     }
 }

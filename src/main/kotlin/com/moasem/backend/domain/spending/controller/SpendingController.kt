@@ -4,11 +4,13 @@ import com.moasem.backend.domain.spending.dto.CreateSpendingRequest
 import com.moasem.backend.domain.spending.dto.EvidenceDownloadUrlResponse
 import com.moasem.backend.domain.spending.dto.EvidenceUploadUrlRequest
 import com.moasem.backend.domain.spending.dto.EvidenceUploadUrlResponse
+import com.moasem.backend.domain.spending.dto.PlaceSearchResponse
 import com.moasem.backend.domain.spending.dto.ReceiptOcrRequest
 import com.moasem.backend.domain.spending.dto.ReceiptOcrResponse
 import com.moasem.backend.domain.spending.dto.RejectSpendingRequest
 import com.moasem.backend.domain.spending.dto.SpendingDetailResponse
 import com.moasem.backend.domain.spending.dto.SpendingListResponse
+import com.moasem.backend.domain.spending.dto.SpendingRouteResponse
 import com.moasem.backend.domain.spending.dto.UpdateSpendingRequest
 import com.moasem.backend.domain.spending.entity.SpendingStatus
 import com.moasem.backend.domain.spending.service.SpendingApprovalService
@@ -63,6 +65,21 @@ class SpendingController(
         @Valid @RequestBody request: ReceiptOcrRequest,
     ): ApiResponse<ReceiptOcrResponse> =
         ApiResponse.success(spendingService.recognizeReceipt(eventId, currentUserId, request))
+
+    @GetMapping("/places")
+    override fun searchPlaces(
+        @PathVariable eventId: Long,
+        @AuthenticationPrincipal currentUserId: Long,
+        @RequestParam query: String,
+    ): ApiResponse<List<PlaceSearchResponse>> =
+        ApiResponse.success(spendingService.searchPlaces(eventId, currentUserId, query))
+
+    @GetMapping("/route")
+    override fun getRoute(
+        @PathVariable eventId: Long,
+        @AuthenticationPrincipal currentUserId: Long,
+    ): ApiResponse<SpendingRouteResponse> =
+        ApiResponse.success(spendingService.getRoute(eventId, currentUserId))
 
     /** 리소스를 만드는 요청이라 201과 Location을 돌려준다. */
     @PostMapping

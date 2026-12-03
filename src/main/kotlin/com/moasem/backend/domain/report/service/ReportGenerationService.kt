@@ -10,6 +10,7 @@ import com.moasem.backend.domain.report.service.port.ReportFileStorage
 import com.moasem.backend.domain.report.service.port.TagTotalData
 import com.moasem.backend.global.error.BusinessException
 import com.moasem.backend.global.error.ErrorCode
+import com.moasem.backend.global.storage.PrivateFileStorage
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -27,6 +28,7 @@ class ReportGenerationService(
     private val csvGenerator: ReportCsvGenerator,
     private val fileStorage: ReportFileStorage,
     private val aiClient: ReportAiClient,
+    private val privateFileStorage: PrivateFileStorage,
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -107,7 +109,7 @@ class ReportGenerationService(
     private fun storeFiles(report: Report, snapshot: ReportSnapshot, aiSummary: String?) {
         val pdfKey = fileStorage.upload(
             key = fileKey(report.eventId, "pdf"),
-            content = pdfGenerator.generate(snapshot, aiSummary),
+            content = pdfGenerator.generate(snapshot, aiSummary, loadReceipts(snapshot)),
             contentType = ReportPdfGenerator.CONTENT_TYPE,
         )
         val csvKey = fileStorage.upload(
@@ -117,6 +119,22 @@ class ReportGenerationService(
         )
         report.complete(pdfFileKey = pdfKey, csvFileKey = csvKey)
     }
+
+    /**
+     * PDF 첨부지에 넣을 영수증 원본을 모은다.
+     *
+     * 한 장을 못 읽었다고 보고서 전체를 실패시키지 않는다. 그 칸만 자리표시로 남는다.
+     */
+    private fun loadReceipts(snapshot: ReportSnapshot): Map<String, ByteArray> =
+        snapshot.spendings.mapNotNull { it.receiptKey }.distinct().mapNotNull { key ->
+            val bytes = try {
+                privateFileStorage.read(key)
+            } catch (e: Exception) {
+                log.warn("영수증을 읽지 못해 첨부지에서 뺀다. key={}", key, e)
+                null
+            }
+            bytes?.let { key to it }
+        }.toMap()
 
     /** AI에는 집계값만 넘긴다. 개별 지출을 주지 않아 금액을 재계산할 여지를 없앤다. */
     private fun toAiInput(snapshot: ReportSnapshot) = AiAnalysisInput(

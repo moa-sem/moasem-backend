@@ -4,11 +4,13 @@ import com.moasem.backend.domain.spending.dto.CreateSpendingRequest
 import com.moasem.backend.domain.spending.dto.EvidenceDownloadUrlResponse
 import com.moasem.backend.domain.spending.dto.EvidenceUploadUrlRequest
 import com.moasem.backend.domain.spending.dto.EvidenceUploadUrlResponse
+import com.moasem.backend.domain.spending.dto.PlaceSearchResponse
 import com.moasem.backend.domain.spending.dto.ReceiptOcrRequest
 import com.moasem.backend.domain.spending.dto.ReceiptOcrResponse
 import com.moasem.backend.domain.spending.dto.RejectSpendingRequest
 import com.moasem.backend.domain.spending.dto.SpendingDetailResponse
 import com.moasem.backend.domain.spending.dto.SpendingListResponse
+import com.moasem.backend.domain.spending.dto.SpendingRouteResponse
 import com.moasem.backend.domain.spending.dto.UpdateSpendingRequest
 import com.moasem.backend.domain.spending.entity.SpendingStatus
 import com.moasem.backend.global.response.ApiResponse
@@ -95,10 +97,11 @@ interface SpendingControllerDocs {
     @Operation(
         summary = "지출 신청",
         description = """
-            증빙을 첨부해 지출을 신청한다. 신청 직후 상태는 항상 PENDING이며,
+            지출을 신청한다. 신청 직후 상태는 항상 PENDING이며,
             모임장이 승인하기 전까지 예산에 반영되지 않는다.
 
-            `evidence.storageKey`는 증빙 업로드 URL 발급 응답에서 받은 값이어야 한다.
+            증빙(`evidence`)은 선택이다. 영수증이 없는 지출은 생략한다.
+            보낼 때 `evidence.storageKey`는 증빙 업로드 URL 발급 응답에서 받은 값이어야 한다.
             본인이 이 행사에서 발급받은 키가 아니면 거부한다.
 
             태그가 `OTHER`면 `otherDetail`이 필수다.
@@ -205,7 +208,10 @@ interface SpendingControllerDocs {
     @ApiResponses(
         SwaggerResponse(responseCode = "200", description = "발급 성공"),
         SwaggerResponse(responseCode = "403", description = "모임 구성원이 아님 (NOT_GROUP_MEMBER)"),
-        SwaggerResponse(responseCode = "404", description = "행사 또는 지출 없음 (EVENT_NOT_FOUND, SPENDING_NOT_FOUND)"),
+        SwaggerResponse(
+            responseCode = "404",
+            description = "행사 또는 지출 없음 (EVENT_NOT_FOUND, SPENDING_NOT_FOUND), 증빙 없이 신청된 지출 (EVIDENCE_FILE_NOT_FOUND)",
+        ),
     )
     fun issueEvidenceDownloadUrl(
         @Parameter(description = "행사 ID", example = "1") eventId: Long,
@@ -264,4 +270,41 @@ interface SpendingControllerDocs {
         @Parameter(hidden = true) currentUserId: Long,
         request: RejectSpendingRequest,
     ): ApiResponse<SpendingDetailResponse>
+
+    @Operation(
+        summary = "지출 장소 검색",
+        description = """
+            상호명으로 장소 후보를 최대 5건 찾는다(카카오 로컬). 지출 신청의 `place`에 고른 값을 그대로 넣는다.
+
+            검색이 실패하거나 결과가 없으면 빈 목록을 돌려준다. 장소 없이도 지출은 신청할 수 있다.
+        """,
+    )
+    @ApiResponses(
+        SwaggerResponse(responseCode = "200", description = "검색 완료 (없으면 빈 목록)"),
+        SwaggerResponse(responseCode = "403", description = "모임 구성원이 아님 (NOT_GROUP_MEMBER)"),
+        SwaggerResponse(responseCode = "404", description = "행사 없음 (EVENT_NOT_FOUND)"),
+    )
+    fun searchPlaces(
+        @Parameter(description = "행사 ID", example = "1") eventId: Long,
+        @Parameter(hidden = true) currentUserId: Long,
+        @Parameter(description = "검색어(상호명)", example = "다이소 강남") query: String,
+    ): ApiResponse<List<PlaceSearchResponse>>
+
+    @Operation(
+        summary = "행사 지출 동선",
+        description = """
+            지출을 결제 순서(결제일 → 결제 시각 → 신청 순)로 돌려준다. 반려 건은 뺀다.
+            `points`는 장소가 있는 지출로, 앱이 이 순서대로 지도에 핀을 찍고 선으로 잇는다.
+            `unplaced`는 장소가 없는 지출(온라인 결제 등)로, 지도 밖에 목록으로만 보여 준다.
+        """,
+    )
+    @ApiResponses(
+        SwaggerResponse(responseCode = "200", description = "조회 성공"),
+        SwaggerResponse(responseCode = "403", description = "모임 구성원이 아님 (NOT_GROUP_MEMBER)"),
+        SwaggerResponse(responseCode = "404", description = "행사 없음 (EVENT_NOT_FOUND)"),
+    )
+    fun getRoute(
+        @Parameter(description = "행사 ID", example = "1") eventId: Long,
+        @Parameter(hidden = true) currentUserId: Long,
+    ): ApiResponse<SpendingRouteResponse>
 }

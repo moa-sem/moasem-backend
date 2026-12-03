@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Positive
 import jakarta.validation.constraints.Size
 import java.time.LocalDate
+import java.time.LocalTime
 
 /**
  * 지출 수정 요청.
@@ -34,11 +35,20 @@ data class UpdateSpendingRequest(
     @field:Size(max = CreateSpendingRequest.OTHER_DETAIL_MAX_LENGTH, message = "기타 상세는 200자 이하여야 합니다.")
     @field:Schema(description = "기타 상세 (tag가 OTHER일 때 필수)", example = "축하 화환 구입")
     val otherDetail: String? = null,
-    @field:NotNull(message = "증빙 정보는 필수입니다.")
     @field:Valid
-    @field:Schema(description = "증빙 정보. 바꾸지 않으려면 기존 저장 키를 그대로 보낸다.")
-    val evidence: EvidenceRequest?,
+    @field:Schema(description = "증빙 정보. 바꾸지 않으려면 기존 저장 키를 그대로 보낸다. 비우면 증빙이 지워진다.")
+    val evidence: EvidenceRequest? = null,
+    @field:Valid
+    @field:Schema(description = "지출 장소. 전체를 다시 보내는 요청이라 비우면 장소가 지워진다.")
+    val place: PlaceRequest? = null,
+    @field:Schema(description = "결제 시각", example = "13:20:00", type = "string")
+    val spentTime: LocalTime? = null,
+    @field:Schema(description = "온라인 결제(쿠팡·배달앱 등). true면 place를 보내지 않는다.", example = "false")
+    val online: Boolean = false,
 ) {
+    @AssertTrue(message = "온라인 결제에는 장소를 지정할 수 없습니다.")
+    fun isPlaceAbsentWhenOnline(): Boolean = !online || place == null
+
     @AssertTrue(message = "기타 태그를 선택하면 상세 내용을 입력해야 합니다.")
     fun isOtherDetailProvided(): Boolean = tag != SpendingTag.OTHER || !otherDetail.isNullOrBlank()
 }
