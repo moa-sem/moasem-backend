@@ -41,6 +41,7 @@ class Spending protected constructor(
     evidence: Evidence?,
     place: Place?,
     spentTime: LocalTime?,
+    online: Boolean,
 ) {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -84,6 +85,11 @@ class Spending protected constructor(
 
     @Column(name = "longitude")
     var longitude: Double? = place?.longitude
+        protected set
+
+    /** 쿠팡·배달앱처럼 매장이 없는 결제. 이때는 장소가 없다. */
+    @Column(name = "online", nullable = false)
+    var online: Boolean = online
         protected set
 
     /** 장소 세 값은 함께 저장되므로 하나라도 비면 장소가 없는 것이다. */
@@ -154,9 +160,11 @@ class Spending protected constructor(
         evidence: Evidence?,
         place: Place? = null,
         spentTime: LocalTime? = null,
+        online: Boolean = false,
     ) {
         checkPending("수정")
         validate(amount, reason, tag, otherDetail)
+        validatePlace(place, online)
 
         this.amount = amount
         this.spentOn = spentOn
@@ -171,6 +179,7 @@ class Spending protected constructor(
         this.latitude = place?.latitude
         this.longitude = place?.longitude
         this.spentTime = spentTime
+        this.online = online
     }
 
     /**
@@ -253,10 +262,12 @@ class Spending protected constructor(
             evidence: Evidence?,
             place: Place? = null,
             spentTime: LocalTime? = null,
+            online: Boolean = false,
         ): Spending {
             require(eventId > 0) { "행사 ID는 양수여야 합니다." }
             require(applicantUserId > 0) { "신청자 ID는 양수여야 합니다." }
             validate(amount, reason, tag, otherDetail)
+            validatePlace(place, online)
 
             return Spending(
                 eventId = eventId,
@@ -269,7 +280,13 @@ class Spending protected constructor(
                 evidence = evidence,
                 place = place,
                 spentTime = spentTime,
+                online = online,
             )
+        }
+
+        /** 온라인 결제에 장소가 붙으면 지도에 엉뚱한 핀(본사·물류센터)이 찍힌다. */
+        private fun validatePlace(place: Place?, online: Boolean) {
+            require(!(online && place != null)) { "온라인 결제에는 장소를 지정할 수 없습니다." }
         }
 
         private fun validate(amount: Long, reason: String, tag: SpendingTag, otherDetail: String?) {

@@ -43,7 +43,12 @@ data class UpdateSpendingRequest(
     val place: PlaceRequest? = null,
     @field:Schema(description = "결제 시각", example = "13:20:00", type = "string")
     val spentTime: LocalTime? = null,
+    @field:Schema(description = "온라인 결제(쿠팡·배달앱 등). true면 place를 보내지 않는다.", example = "false")
+    val online: Boolean = false,
 ) {
+    @AssertTrue(message = "온라인 결제에는 장소를 지정할 수 없습니다.")
+    fun isPlaceAbsentWhenOnline(): Boolean = !online || place == null
+
     @AssertTrue(message = "기타 태그를 선택하면 상세 내용을 입력해야 합니다.")
     fun isOtherDetailProvided(): Boolean = tag != SpendingTag.OTHER || !otherDetail.isNullOrBlank()
 }

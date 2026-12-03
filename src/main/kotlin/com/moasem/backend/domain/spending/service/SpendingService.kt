@@ -169,6 +169,7 @@ class SpendingService(
             evidence = evidence,
             place = request.place?.toPlace(),
             spentTime = request.spentTime,
+            online = request.online,
         )
 
         val saved = spendingRepository.save(spending)
@@ -208,6 +209,7 @@ class SpendingService(
             evidence = evidence,
             place = request.place?.toPlace(),
             spentTime = request.spentTime,
+            online = request.online,
         )
         eventPublisher.publishEvent(
             BudgetChangedEvent(eventId, BudgetChangeType.SPENDING_UPDATED, spending.amount, currentUserId),

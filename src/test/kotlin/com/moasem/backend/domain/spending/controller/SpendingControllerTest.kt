@@ -284,6 +284,7 @@ class SpendingControllerTest {
         otherDetail = null,
         spentTime = null,
         place = null,
+        online = false,
         evidenceType = EvidenceType.RECEIPT,
         status = status,
         processedByUserId = processedByUserId,

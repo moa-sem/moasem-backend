@@ -26,6 +26,8 @@ data class SpendingDetailResponse(
     val otherDetail: String?,
     @field:Schema(nullable = true)
     val place: PlaceResponse?,
+    @field:Schema(description = "온라인 결제 여부")
+    val online: Boolean,
     @field:Schema(description = "증빙 종류. 증빙 없이 신청했으면 null", nullable = true)
     val evidenceType: EvidenceType?,
     val status: SpendingStatus,
@@ -53,6 +55,7 @@ data class SpendingDetailResponse(
             tagLabel = spending.tag.label,
             otherDetail = spending.otherDetail,
             place = spending.place?.let(PlaceResponse::from),
+            online = spending.online,
             evidenceType = spending.evidenceType,
             status = spending.status,
             processedByUserId = spending.processedByUserId,
@@ -144,6 +147,8 @@ data class SpendingRoutePointResponse(
     val status: SpendingStatus,
     @field:Schema(description = "unplaced 목록에서는 null", nullable = true)
     val place: PlaceResponse?,
+    @field:Schema(description = "온라인 결제 여부. unplaced에서 false면 장소를 적지 않은 매장 결제다.")
+    val online: Boolean,
 ) {
     companion object {
         fun from(spending: Spending, applicantName: String?) = SpendingRoutePointResponse(
@@ -156,6 +161,7 @@ data class SpendingRoutePointResponse(
             tagLabel = spending.tag.label,
             status = spending.status,
             place = spending.place?.let(PlaceResponse::from),
+            online = spending.online,
         )
     }
 }

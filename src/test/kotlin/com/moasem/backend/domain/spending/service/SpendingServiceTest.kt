@@ -619,6 +619,16 @@ class SpendingServiceTest {
         }
 
         @Test
+        fun `온라인 결제 표시를 저장한다`() {
+            val saved = captureSaved()
+
+            spendingService.createSpending(EVENT_ID, MEMBER_ID, createRequest().copy(online = true))
+
+            assertThat(saved.captured.online).isTrue()
+            assertThat(saved.captured.place).isNull()
+        }
+
+        @Test
         fun `장소 검색이 실패하면 빈 목록을 준다`() {
             every { placeSearchClient.search(any()) } throws RuntimeException("timeout")
 
