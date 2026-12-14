@@ -601,7 +601,7 @@ class SpendingServiceTest {
         fun `결제일, 결제 시각, 신청 순으로 잇고 장소 없는 건은 따로 나눈다`() {
             val day1 = LocalDate.of(2026, 8, 20)
             val day2 = LocalDate.of(2026, 8, 21)
-            every { spendingRepository.findAllByEventIdAndStatusNot(EVENT_ID, SpendingStatus.REJECTED) } returns listOf(
+            every { spendingRepository.findAllByEventIdAndStatusOrderBySpentOnAscIdAsc(EVENT_ID, SpendingStatus.APPROVED) } returns listOf(
                 routeSpending(id = 1, spentOn = day2, time = LocalTime.of(9, 0)),
                 routeSpending(id = 2, spentOn = day1, time = null),
                 routeSpending(id = 3, spentOn = day1, time = LocalTime.of(18, 0)),

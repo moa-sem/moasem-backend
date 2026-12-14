@@ -130,14 +130,14 @@ class SpendingService(
     /**
      * 행사 지출 동선. 장소가 있는 지출은 지도용으로, 없는 지출(온라인 결제 등)은 따로 나눠 준다.
      *
-     * 둘 다 결제 순서대로다. 반려 건은 실제로 쓰지 않은 돈일 수 있어 뺀다. 결제 시각을 모르는 건은
+     * 둘 다 결제 순서대로다. 승인된 건만 보여 준다. 결제 시각을 모르는 건은
      * 그날의 맨 뒤에 신청 순서대로 둔다. 한 행사의 지출은 수십 건이라 페이지 없이 전부 준다.
      */
     @Transactional(readOnly = true)
     fun getRoute(eventId: Long, currentUserId: Long): SpendingRouteResponse {
         findAccessibleEvent(eventId, currentUserId)
 
-        val spendings = spendingRepository.findAllByEventIdAndStatusNot(eventId, SpendingStatus.REJECTED)
+        val spendings = spendingRepository.findAllByEventIdAndStatusOrderBySpentOnAscIdAsc(eventId, SpendingStatus.APPROVED)
             .sortedWith(compareBy<Spending> { it.spentOn }.thenBy(nullsLast()) { it.spentTime }.thenBy { it.id })
         val names = userNameProvider.findNames(spendings.map { it.applicantUserId })
         val (placed, unplaced) = spendings.partition { it.place != null }
